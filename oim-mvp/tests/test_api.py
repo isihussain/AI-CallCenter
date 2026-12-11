@@ -141,6 +141,7 @@ class TenantIsolationTests(ApiTestCase):
         self.assertIsNone(backend.recording_tenant_id("t2-.wav"))
         self.assertIsNone(backend.recording_tenant_id("t9223372036854775808-call.wav"))
 
+    @unittest.skipUnless(hasattr(os,'O_DIRECTORY') and hasattr(os,'O_NOFOLLOW') and os.open in os.supports_dir_fd, 'Safe directory-relative opens require POSIX support')
     def test_recording_open_rejects_symlinks_and_non_regular_files(self):
         root=Path(self.directory.name)
         (root/"audio.wav").write_bytes(b"synthetic audio")
