@@ -833,7 +833,10 @@ class OperationsFeatureTests(ApiTestCase):
         # Out-of-range date filter returns 0 calls
         no_match = self.get("/api/analytics/summary?date_from=2026-01-01&date_to=2026-01-02", tenant=2)
         self.assertEqual(no_match["kpis"]["total_calls"], 0)
-        self.assertEqual(no_match["kpis"]["average_duration_seconds"], 0.0)
+        self.assertIsNone(no_match["kpis"]["average_duration_seconds"])
+        self.assertIsNone(no_match["kpis"]["success_rate_percent"])
+        self.assertIsNone(no_match["kpis"]["estimated_openai_usd"])
+        self.assertEqual(no_match["kpis"]["metered_calls"],0)
 
         # Invalid date format returns 400
         status, err, _ = self.request("GET", "/api/analytics/summary?date_from=bad-date", tenant=2)

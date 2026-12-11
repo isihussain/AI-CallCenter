@@ -8,6 +8,7 @@ const html = fs.readFileSync(path.join(UI, "index.html"), "utf8");
 
 test("operations panels load tenant-scoped readiness, monitoring, usage, callbacks, and retention", async () => {
   const requests = [];
+  let analyticsEmpty = false;
   const env = environment(html, "en", async (url, options = {}) => {
     const pathName = new URL(url, "http://localhost").pathname;
     requests.push({ url: String(url), pathName, options });
@@ -89,6 +90,8 @@ test("operations panels load tenant-scoped readiness, monitoring, usage, callbac
         failures: [],
       },
     };
+    if (pathName === "/api/analytics/summary" && analyticsEmpty)
+      values[pathName] = { filters: {}, kpis: { total_calls: 0, success_rate_percent: null, average_duration_seconds: null, estimated_openai_usd: null, metered_calls: 0 }, by_status: {}, by_outcome: {}, conversion: {} };
     return { ok: true, json: async () => values[pathName] || { ok: true } };
   });
   env.context.setInterval = () => 0;
@@ -118,6 +121,12 @@ test("operations panels load tenant-scoped readiness, monitoring, usage, callbac
   assert.equal(env.document.querySelector("#analytics-success-rate").textContent, "90%");
   assert.equal(env.document.querySelector("#analytics-avg-duration").textContent, "60s");
   assert.equal(env.document.querySelector("#analytics-conversions").textContent, "3");
+  analyticsEmpty = true;
+  env.document.querySelector("#analytics-refresh").click();
+  await flush();
+  assert.equal(env.document.querySelector("#analytics-success-rate").textContent, "—");
+  assert.equal(env.document.querySelector("#analytics-avg-duration").textContent, "—");
+  assert.equal(env.document.querySelector("#analytics-openai-usd").textContent, "—");
   assert.ok(requests.some((entry) => entry.pathName === "/api/readiness"));
   assert.ok(requests.some((entry) => entry.pathName === "/api/callbacks"));
   assert.ok(requests.some((entry) => entry.pathName === "/api/analytics/summary"));

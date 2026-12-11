@@ -393,7 +393,7 @@
     const conv = data.conversion || {};
 
     const money = (value) =>
-      root.OIMI18n.number(value || 0, {
+      value == null ? "—" : root.OIMI18n.number(value, {
         style: "currency",
         currency: "USD",
         minimumFractionDigits: 4,
@@ -401,8 +401,8 @@
       });
 
     $("#analytics-total-calls").textContent = root.OIMI18n.number(kpis.total_calls || 0);
-    $("#analytics-success-rate").textContent = `${kpis.success_rate_percent ?? 100}%`;
-    $("#analytics-avg-duration").textContent = `${kpis.average_duration_seconds || 0}s`;
+    $("#analytics-success-rate").textContent = kpis.success_rate_percent == null ? "—" : `${kpis.success_rate_percent}%`;
+    $("#analytics-avg-duration").textContent = kpis.average_duration_seconds == null ? "—" : `${kpis.average_duration_seconds}s`;
     $("#analytics-conversions").textContent = root.OIMI18n.number(
       (conv.appointments_count || 0) + (conv.callbacks_count || 0)
     );
@@ -412,12 +412,12 @@
     status(
       "#analytics-status",
       t(
-        "{0}–{1} UTC · {2} toplam çağrı · Başarı oranı: %{3}",
+        "{0}–{1} UTC · {2} toplam çağrı · Ölçülen maliyet kaydı: {3}",
         {
           0: data.filters?.date_from || t("Başlangıç"),
           1: data.filters?.date_to || t("Güncel"),
           2: root.OIMI18n.number(kpis.total_calls || 0),
-          3: kpis.success_rate_percent ?? 100,
+          3: kpis.metered_calls ?? 0,
         }
       )
     );
@@ -664,11 +664,11 @@
       [t("Toplam çağrı"), k.total_calls ?? 0],
       [t("Tamamlanan çağrı"), k.completed_calls ?? 0],
       [t("Başarısız çağrı"), k.failed_calls ?? 0],
-      [t("Başarı oranı (%)"), k.success_rate_percent ?? 100],
-      [t("Ortalama süre (sn)"), k.average_duration_seconds ?? 0],
+      [t("Biten çağrı oranı (%)"), k.success_rate_percent ?? ""],
+      [t("Ortalama süre (sn)"), k.average_duration_seconds ?? ""],
       [t("Toplam süre (sn)"), k.total_duration_seconds ?? 0],
       [t("Faturalandırılan kredi"), k.billed_credits ?? 0],
-      [t("Tahmini OpenAI maliyeti (USD)"), k.estimated_openai_usd ?? 0],
+      [t("Tahmini OpenAI maliyeti (USD)"), k.estimated_openai_usd ?? ""],
       [t("Toplam token"), k.total_tokens ?? 0],
       [t("Alınan randevular"), c.appointments_count ?? 0],
       [t("Geri arama talepleri"), c.callbacks_count ?? 0],

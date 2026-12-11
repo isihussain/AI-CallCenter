@@ -801,9 +801,11 @@ def analytics_summary(conn, session, query):
         COALESCE(SUM(CASE WHEN c.status='incoming' THEN 1 ELSE 0 END), 0) AS incoming_calls,
         COALESCE(SUM(CASE WHEN c.status='rejected_no_credit' THEN 1 ELSE 0 END), 0) AS rejected_calls,
         COALESCE(SUM(CASE WHEN c.status='ended' THEN MAX(0, COALESCE(c.ended_at, c.started_at) - c.started_at) ELSE 0 END), 0) AS total_duration_seconds,
+        COUNT(CASE WHEN c.status='ended' AND c.ended_at IS NOT NULL THEN 1 END) AS duration_calls,
         COALESCE(AVG(CASE WHEN c.status='ended' AND c.ended_at IS NOT NULL THEN MAX(0, c.ended_at - c.started_at) END), 0) AS avg_duration_seconds,
         COALESCE(MAX(CASE WHEN c.status='ended' AND c.ended_at IS NOT NULL THEN MAX(0, c.ended_at - c.started_at) END), 0) AS max_duration_seconds,
         COALESCE(SUM(c.billed_credits), 0) AS billed_credits,
+        COUNT(u.estimated_openai_usd) AS metered_calls,
         COALESCE(SUM(u.estimated_openai_usd), 0) AS estimated_openai_usd,
         COALESCE(SUM(u.total_tokens), 0) AS total_tokens,
         COALESCE(SUM(u.input_tokens), 0) AS input_tokens,
@@ -818,10 +820,10 @@ def analytics_summary(conn, session, query):
     finished = completed + failed
 
     avg_dur = float(overall.pop('avg_duration_seconds', 0))
-    overall['average_duration_seconds'] = round(avg_dur, 1)
+    overall['average_duration_seconds'] = round(avg_dur, 1) if overall['duration_calls'] else None
     overall['billed_credits'] = round(float(overall['billed_credits']), 2)
-    overall['estimated_openai_usd'] = round(float(overall['estimated_openai_usd']), 6)
-    overall['success_rate_percent'] = round((completed / finished) * 100, 1) if finished > 0 else 100.0
+    overall['estimated_openai_usd'] = round(float(overall['estimated_openai_usd']), 6) if overall['metered_calls'] else None
+    overall['success_rate_percent'] = round((completed / finished) * 100, 1) if finished > 0 else None
 
     by_status = {
         'ended': overall['completed_calls'],
