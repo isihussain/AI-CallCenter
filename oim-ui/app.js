@@ -1134,6 +1134,29 @@ async function loadKnowledge() {
       : '<tr><td colspan="4">Henüz bilgi bankası içeriği yok.</td></tr>';
   } catch (_) {}
 }
+document.querySelector("#knowledge-search-refresh")?.addEventListener("click", async () => {
+  const host = document.querySelector("#knowledge-search-results");
+  host.textContent = window.OIMI18n?.t("Yükleniyor…") || "Yükleniyor…";
+  try {
+    const response = await fetch("/api/knowledge-search-events", { credentials: "same-origin" });
+    if (!response.ok) throw Error(window.OIMI18n?.t("Arama geçmişi yüklenemedi.") || "Arama geçmişi yüklenemedi.");
+    const data = await response.json();
+    host.replaceChildren();
+    for (const event of data.items) {
+      const item = document.createElement("details");
+      const title = document.createElement("summary");
+      title.textContent = `${event.query} (${event.result_count}) · ${formatMoment(event.created_at)}`;
+      item.append(title);
+      for (const result of event.results) {
+        const text = document.createElement("pre");
+        text.textContent = String(result);
+        item.append(text);
+      }
+      host.append(item);
+    }
+    if (!data.items.length) host.textContent = window.OIMI18n?.t("Henüz arama kaydı yok.") || "Henüz arama kaydı yok.";
+  } catch (error) { host.textContent = error.message; }
+});
 document
   .querySelector("#knowledge-form")
   ?.addEventListener("submit", async (e) => {

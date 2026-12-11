@@ -1075,6 +1075,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({'items':[dict(x) for x in rows]})
         if path == '/api/tenant/ai-settings':
             tid=selected_tenant(s,query); row=conn.execute('SELECT greeting,voice,working_hours,updated_at FROM tenant_ai_settings WHERE tenant_id=?',(tid,)).fetchone(); return self.send_json(dict(row) if row else {'greeting':'','voice':'alloy','working_hours':'','updated_at':None})
+        if path == '/api/knowledge-search-events':
+            tid=selected_tenant(s,query)
+            if not tid: return self.send_json({'error':'Select a customer first'},400)
+            rows=conn.execute('SELECT query,result_count,results,created_at FROM knowledge_search_events WHERE tenant_id=? ORDER BY id DESC LIMIT 50',(tid,)).fetchall()
+            items=[]
+            for row in rows:
+                try: results=json.loads(row['results'])
+                except (TypeError,ValueError): results=[]
+                items.append({'query':row['query'],'result_count':row['result_count'],'results':results if isinstance(results,list) else [],'created_at':row['created_at']})
+            return self.send_json({'items':items})
         if path == '/api/admin/knowledge-search-events':
             if s['role']!='admin': return self.send_json({'error':'Yetki yok'},403)
             query=urllib.parse.parse_qs(urlparse(self.path).query); tid=int((query.get('tenant_id') or [2])[0]); rows=conn.execute('SELECT call_id,query,result_count,created_at FROM knowledge_search_events WHERE tenant_id=? ORDER BY id DESC LIMIT 100',(tid,)).fetchall(); return self.send_json({'items':[dict(x) for x in rows]})

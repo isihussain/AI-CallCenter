@@ -458,6 +458,16 @@ class OperationsFeatureTests(ApiTestCase):
         self.assertTrue(data['diagnostics']['webhook']['configured'])
         self.assertNotIn('synthetic-webhook-secret', json.dumps(data))
 
+    def test_knowledge_search_history_is_tenant_scoped(self):
+        backend.log_knowledge_search(2, 'call-2', 'hours', ['Public demo hours'])
+        backend.log_knowledge_search(3, 'call-3', 'price', ['Other customer data'])
+        customer=self.get('/api/knowledge-search-events?tenant_id=3',2)
+        self.assertEqual(len(customer['items']),1)
+        self.assertEqual(customer['items'][0]['results'],['Public demo hours'])
+        self.assertNotIn('Other customer data',json.dumps(customer))
+        admin=self.get('/api/knowledge-search-events?tenant_id=3',1)
+        self.assertEqual(admin['items'][0]['query'],'price')
+
     def test_callback_details_are_tenant_scoped_and_validated(self):
         with closing(backend.db()) as conn, conn:
             conn.execute("INSERT INTO callback_requests(tenant_id,call_id,phone,reason,created_at) VALUES(2,'call-2','demo-phone','help',100)")
