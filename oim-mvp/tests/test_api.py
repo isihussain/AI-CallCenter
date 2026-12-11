@@ -549,7 +549,7 @@ class OperationsFeatureTests(ApiTestCase):
 
         first_event={"type":"realtime.call.incoming","data":{"call_id":"realtime-call-id","to":"+1 555 000 2000"}}
         changed_tenant_event={"type":"realtime.call.incoming","data":{"call_id":"realtime-call-id","to":"+1 555 000 3000"}}
-        with patch.dict("os.environ",{"OPENAI_WEBHOOK_SECRET":secret}), \
+        with patch.dict("os.environ",{"OPENAI_WEBHOOK_SECRET":secret,"OIM_INPUT_TRANSCRIPTION_MODEL":"gpt-transcribe"}), \
              patch.object(backend,"configured_openai",return_value=("synthetic-openai-key","gpt-realtime")), \
              patch.object(backend,"knowledge_context",return_value=""), \
              patch.object(backend,"start_realtime_sideband") as sideband, \
@@ -570,6 +570,8 @@ class OperationsFeatureTests(ApiTestCase):
         self.assertEqual(mismatch_status,200)
         self.assertEqual(mismatch_data,{"ok":True,"accepted":False,"reason":"call_tenant_mismatch"})
         self.assertEqual(provider_accept.call_count,1)
+        accepted=json.loads(provider_accept.call_args.args[0].data)
+        self.assertEqual(accepted['audio']['input']['transcription']['model'],'gpt-transcribe')
         self.assertEqual(sideband.call_count,1)
         with closing(backend.db()) as conn:
             call=conn.execute("SELECT tenant_id,status FROM calls WHERE call_id='realtime-call-id'").fetchone()

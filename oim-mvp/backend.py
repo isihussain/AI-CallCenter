@@ -385,12 +385,14 @@ async def realtime_sideband(call_id, tenant_id, startup=None):
                     record_call_failure(call_id,'provider_error')
                 if event_type == 'response.done':
                     response=event.get('response') or {}
+                    if response.get('status') == 'failed':
+                        print('Realtime response failed for',call_id,flush=True)
                     if (response.get('metadata') or {}).get('purpose') == 'opening_greeting':
                         print('Realtime opening finished for',call_id,response.get('status',''),flush=True)
                     model=response.get('model') or session_model
                     usage=response.get('usage') or event.get('usage')
                     if usage: save_usage(call_id,model,usage)
-                if event_type in {'conversation.item.input_audio_transcription.completed','response.audio_transcript.done'}:
+                if event_type in {'conversation.item.input_audio_transcription.completed','response.audio_transcript.done','response.output_audio_transcript.done'}:
                     text=(event.get('transcript') or '').strip()
                     if text: save_call_event(call_id,'active',('\nMüşteri: ' if event_type.startswith('conversation.') else '\nAI: ')+text)
                 if event_type == 'response.function_call_arguments.done' and event.get('name') == 'search_knowledge':
@@ -1315,7 +1317,11 @@ Appointment policy:
                     {'type':'function','name':'create_appointment','description':'Müşteri tüm ayrıntıları teyit ettikten sonra randevuyu OIM takvimine kaydeder.','parameters':{'type':'object','properties':{'customer_name':{'type':'string','description':'Müşterinin ad ve soyadı'},'phone':{'type':'string','description':'Telefon numarası'},'service':{'type':'string','description':'İstenen hizmet veya eğitim'},'appointment_at':{'type':'string','description':'Europe/Istanbul saat diliminde ISO 8601 tarih ve saat'},'notes':{'type':'string','description':'Kısa ek not'}},'required':['customer_name','phone','service','appointment_at'],'additionalProperties':False}},
                     {'type':'function','name':'request_human_callback','description':'Sorun çözülemediğinde veya müşteri insanla görüşmek istediğinde, onay aldığı telefon numarası ve kısa nedeni ile geri arama isteği kaydet. Canlı çağrıyı başka bir hatta aktardığını söyleme.','parameters':{'type':'object','properties':{'phone':{'type':'string','description':'Müşterinin geri aranmak için onayladığı telefon numarası'},'reason':{'type':'string','description':'Geri arama için kısa neden'}},'required':['phone'],'additionalProperties':False}}
                 ]
-                body=json.dumps({'type':'realtime','model':model,'output_modalities':['audio'],'instructions':instructions,'tools':tools,'tool_choice':'auto','tracing':'auto'}).encode()
+                session={'type':'realtime','model':model,'output_modalities':['audio'],'instructions':instructions,'tools':tools,'tool_choice':'auto','tracing':'auto'}
+                transcription_model=os.environ.get('OIM_INPUT_TRANSCRIPTION_MODEL','').strip()
+                if transcription_model:
+                    session['audio']={'input':{'transcription':{'model':transcription_model}}}
+                body=json.dumps(session).encode()
                 if not renew_webhook_claim(): return self.send_json({'ok':False,'accepted':False,'retry':True},503)
                 if not retry_sideband:
                     try:

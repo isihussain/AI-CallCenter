@@ -27,7 +27,7 @@ class OpeningResponseTests(unittest.TestCase):
             return backend.opening_response(2)
 
     def test_saved_first_message_preserves_language_and_text(self):
-        greeting = 'Здравствуйте! Это школа Наталии. Чем могу помочь?'
+        greeting = 'Здравствуйте! Это учебный центр. Чем могу помочь?'
         event = self.response_for('Example Business', greeting)
         self.assertEqual(event['type'], 'response.create')
         self.assertTrue(event['response']['instructions'].endswith('\n' + greeting))
@@ -76,6 +76,27 @@ class AppointmentDateTimeTests(unittest.TestCase):
 
 
 class SidebandOpeningTests(unittest.IsolatedAsyncioTestCase):
+    async def test_sideband_records_both_sides_without_ending_call_on_failed_response(self):
+        events = iter([
+            {'type':'conversation.item.input_audio_transcription.completed','transcript':'Hello'},
+            {'type':'response.output_audio_transcript.done','transcript':'How can I help?'},
+            {'type':'response.done','response':{'status':'failed'}},
+        ])
+        class Socket:
+            async def __aenter__(self): return self
+            async def __aexit__(self, *args): pass
+            async def send(self, raw): pass
+            def __aiter__(self): return self
+            async def __anext__(self):
+                try: return json.dumps(next(events))
+                except StopIteration: raise StopAsyncIteration
+        fake = types.SimpleNamespace(connect=Mock(return_value=Socket()), ConnectionClosed=type('ConnectionClosed', (Exception,), {}))
+        with patch.dict(sys.modules, {'websockets':fake}), patch.object(backend,'configured_openai',return_value=('test-key','gpt-realtime')), patch.object(backend,'opening_response',return_value={'type':'response.create'}), patch.object(backend,'save_call_event') as saved, patch.object(backend,'record_call_failure') as failed, patch('builtins.print'):
+            await backend.realtime_sideband('demo-call',2)
+        saved.assert_any_call('demo-call','active','\nMüşteri: Hello')
+        saved.assert_any_call('demo-call','active','\nAI: How can I help?')
+        failed.assert_not_called()
+
     async def test_silent_call_requests_audio_before_any_server_or_caller_event(self):
         timeline = []
         events = iter([

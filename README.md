@@ -6,6 +6,8 @@ An open-source starting point for a multi-tenant AI telephone assistant. It comb
 
 The project is a self-hosted application codebase, not a hosted service. You operate the server, telephone routes, provider accounts, customer data, backups, and legal notices.
 
+OpenAI has announced that `gpt-realtime` shuts down on January 20, 2027. Set a supported Realtime model in the administrator panel and test your SIP route before that date. See [OpenAI's Realtime call reference](https://developers.openai.com/api/reference/python/resources/realtime/subresources/calls/methods/accept) for model availability.
+
 ## What it includes
 
 - **Tenant accounts:** administrator and customer roles, password hashing, cookie sessions, bounded and thread-safe login throttling, per-customer records, and tenant-scoped API routes.
@@ -136,6 +138,7 @@ The sample systemd unit applies basic service hardening. Review its `ReadWritePa
 | `OIM_BOOTSTRAP_ADMIN_PASSWORD` | Optional first-run password. If blank, the application generates one and writes it to the protected credentials file. | Set through a secret manager |
 | `OPENAI_API_KEY` | Optional server-side fallback key for OpenAI Realtime. You can also configure a key in the administrator panel. | Never commit a real key |
 | `OPENAI_WEBHOOK_SECRET` | Secret used to verify OpenAI webhook signatures. Webhook requests are rejected if it is missing or invalid. | Set through a secret manager |
+| `OIM_INPUT_TRANSCRIPTION_MODEL` | Optional OpenAI input transcription model for caller transcripts. Unset by default; enabling it sends audio to a separate transcription service and may incur additional charges. | `gpt-transcribe` |
 | `GOOGLE_CLIENT_ID` | Optional Google OAuth client ID. | Set in your environment |
 | `GOOGLE_CLIENT_SECRET` | Optional Google OAuth client secret. | Set through a secret manager |
 
