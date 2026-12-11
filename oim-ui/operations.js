@@ -482,6 +482,56 @@
           row.append(cell);
         }
         const actionCell = document.createElement("td");
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = t("Takip bilgileri");
+        details.append(summary);
+        const form = document.createElement("form");
+        const inputs = {};
+        for (const [name, label, type, value] of [
+          ["assignee", "Sorumlu", "text", item.assignee || ""],
+          ["notes", "Takip notu", "text", item.notes || ""],
+          ["remind_at", "Takip zamanı", "datetime-local", item.remind_at ? new Date(item.remind_at * 1000 - new Date(item.remind_at * 1000).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ""],
+        ]) {
+          const wrapper = document.createElement("label");
+          wrapper.textContent = t(label);
+          const input = document.createElement("input");
+          input.type = type;
+          input.name = name;
+          input.value = value;
+          if (name === "assignee") input.maxLength = 120;
+          if (name === "notes") input.maxLength = 2000;
+          wrapper.append(input);
+          form.append(wrapper);
+          inputs[name] = input;
+        }
+        const save = document.createElement("button");
+        save.type = "submit";
+        save.className = "button outline";
+        save.textContent = t("Takibi kaydet");
+        form.append(save);
+        form.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const date = inputs.remind_at.value ? new Date(inputs.remind_at.value) : null;
+          if (date && !Number.isFinite(date.getTime())) {
+            status("#callbacks-status", t("Takip zamanı geçersiz."));
+            return;
+          }
+          save.disabled = true;
+          try {
+            await request(`/api/callbacks/${item.id}/details`, {
+              method: "POST",
+              body: JSON.stringify({ tenant_id: context.tenantId, assignee: inputs.assignee.value, notes: inputs.notes.value, remind_at: date ? Math.floor(date.getTime() / 1000) : null }),
+            });
+            status("#callbacks-status", t("Takip bilgileri kaydedildi."));
+          } catch (error) {
+            status("#callbacks-status", error.message);
+          } finally {
+            save.disabled = false;
+          }
+        });
+        details.append(form);
+        actionCell.append(details);
         if (item.status === "pending") {
           const button = document.createElement("button");
           button.type = "button";
@@ -510,7 +560,7 @@
             }
           });
           actionCell.append(button);
-        } else actionCell.textContent = "—";
+        }
         row.append(actionCell);
         body.append(row);
       }

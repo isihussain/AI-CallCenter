@@ -458,6 +458,18 @@ class OperationsFeatureTests(ApiTestCase):
         self.assertTrue(data['diagnostics']['webhook']['configured'])
         self.assertNotIn('synthetic-webhook-secret', json.dumps(data))
 
+    def test_callback_details_are_tenant_scoped_and_validated(self):
+        with closing(backend.db()) as conn, conn:
+            conn.execute("INSERT INTO callback_requests(tenant_id,call_id,phone,reason,created_at) VALUES(2,'call-2','demo-phone','help',100)")
+            request_id=conn.execute('SELECT id FROM callback_requests WHERE call_id=?',('call-2',)).fetchone()['id']
+        path=f'/api/callbacks/{request_id}/details'
+        body={'assignee':'Demo agent','notes':'Follow up','remind_at':1800000000}
+        self.assertEqual(self.request('POST',path,body,tenant=3)[0],404)
+        self.assertEqual(self.request('POST',path,dict(body,remind_at=-1),tenant=2)[0],400)
+        self.assertEqual(self.request('POST',path,body,tenant=2)[0],200)
+        item=self.get('/api/callbacks',2)['items'][0]
+        self.assertEqual((item['assignee'],item['notes'],item['remind_at']),('Demo agent','Follow up',1800000000))
+
     def test_usage_report_has_inclusive_utc_dates_and_separates_estimates(self):
         start = int(backend.datetime(2026, 10, 29, tzinfo=backend.timezone.utc).timestamp())
         with closing(backend.db()) as conn, conn:

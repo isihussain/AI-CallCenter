@@ -139,6 +139,9 @@ def db():
     if 'billed_at' not in columns: conn.execute('ALTER TABLE calls ADD COLUMN billed_at INTEGER')
     if 'failure_code' not in columns: conn.execute("ALTER TABLE calls ADD COLUMN failure_code TEXT NOT NULL DEFAULT ''")
     if 'failure_message' not in columns: conn.execute("ALTER TABLE calls ADD COLUMN failure_message TEXT NOT NULL DEFAULT ''")
+    callback_columns={row['name'] for row in conn.execute('PRAGMA table_info(callback_requests)').fetchall()}
+    for name,definition in [('assignee',"TEXT NOT NULL DEFAULT ''"),('notes',"TEXT NOT NULL DEFAULT ''"),('remind_at','INTEGER')]:
+        if name not in callback_columns: conn.execute(f'ALTER TABLE callback_requests ADD COLUMN {name} {definition}')
     billing_columns={row['name'] for row in conn.execute('PRAGMA table_info(billing_settings)').fetchall()}
     if 'minimum_credit' not in billing_columns: conn.execute('ALTER TABLE billing_settings ADD COLUMN minimum_credit REAL NOT NULL DEFAULT 10')
     sip_columns={row['name'] for row in conn.execute('PRAGMA table_info(tenant_sip)').fetchall()}
@@ -1013,7 +1016,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/callbacks':
             tid=selected_tenant(s,query)
             if not tid: return self.send_json({'items':[]})
-            rows=conn.execute('SELECT id,tenant_id,call_id,phone,reason,status,created_at,completed_at FROM callback_requests WHERE tenant_id=? ORDER BY CASE status WHEN "pending" THEN 0 ELSE 1 END,created_at DESC LIMIT 200',(tid,)).fetchall()
+            rows=conn.execute('SELECT id,tenant_id,call_id,phone,reason,status,created_at,completed_at,assignee,notes,remind_at FROM callback_requests WHERE tenant_id=? ORDER BY CASE status WHEN "pending" THEN 0 ELSE 1 END,created_at DESC LIMIT 200',(tid,)).fetchall()
             return self.send_json({'items':[dict(x) for x in rows]})
         if path == '/api/privacy':
             tid=selected_tenant(s,query)
@@ -1375,6 +1378,17 @@ Appointment policy:
                 ON CONFLICT(call_id) DO UPDATE SET outcome=excluded.outcome,summary=excluded.summary,notes=excluded.notes,updated_at=excluded.updated_at WHERE call_reviews.tenant_id=excluded.tenant_id''',
                 (call_id,tid,outcome,summary,notes,now()))
             conn.commit(); return self.send_json({'ok':True,'call_id':call_id,'outcome':outcome,'summary':summary,'notes':notes})
+        if path.startswith('/api/callbacks/') and path.endswith('/details'):
+            try: request_id=int(path.strip('/').split('/')[2]); tid=s['tenant_id'] if s['role']!='admin' else int(data.get('tenant_id',0) or 0)
+            except (TypeError,ValueError,IndexError): return self.send_json({'error':'Invalid callback request'},400)
+            assignee=data.get('assignee',''); notes=data.get('notes',''); remind_at=data.get('remind_at')
+            if not isinstance(assignee,str) or len(assignee)>120 or not isinstance(notes,str) or len(notes)>2000:
+                return self.send_json({'error':'Invalid callback details'},400)
+            if remind_at is not None and (isinstance(remind_at,bool) or not isinstance(remind_at,int) or remind_at<0 or remind_at>4102444800):
+                return self.send_json({'error':'Invalid reminder time'},400)
+            cur=conn.execute('UPDATE callback_requests SET assignee=?,notes=?,remind_at=? WHERE id=? AND tenant_id=?',(assignee.strip(),notes.strip(),remind_at,request_id,tid))
+            if not cur.rowcount: return self.send_json({'error':'Callback request not found'},404)
+            conn.commit(); return self.send_json({'ok':True,'id':request_id})
         if path.startswith('/api/callbacks/') and path.endswith('/complete'):
             try: request_id=int(path.strip('/').split('/')[2]); tid=s['tenant_id'] if s['role']!='admin' else int(data.get('tenant_id',0) or 0)
             except (TypeError,ValueError,IndexError): return self.send_json({'error':'Invalid callback request'},400)
