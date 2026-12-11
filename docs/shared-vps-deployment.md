@@ -100,6 +100,6 @@ docker compose -p ai-call-center-prod down
 
 Do not use `docker compose down --volumes`, `docker system prune`, or global firewall resets on a shared VPS. Keep backups and logs private; redact credentials, caller data, public IP addresses, domains, and server identifiers before creating public GitHub notes.
 
-## Asterisk and ElevenLabs bridge
+## SIP and PBX deployment
 
-The base Compose stack leaves the ElevenLabs AudioSocket bridge disabled and does not publish its TCP listener or the API to the host. Do not enable the bridge by changing only the environment file. If Asterisk will run on this VPS, first map the host and container paths, choose unused local ports, then add a deployment-specific Compose override and dialplan configuration. Preserve the existing Asterisk routes until the ElevenLabs key and the new path have passed a controlled call test.
+The base Compose stack does not configure a SIP trunk or publish PBX ports. When using a PBX on a shared VPS, inventory existing ports and routes first, then use a deployment-specific configuration. Keep existing routes intact and verify the OpenAI Realtime SIP route with a controlled call.

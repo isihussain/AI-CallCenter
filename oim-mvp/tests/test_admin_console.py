@@ -29,17 +29,15 @@ class ProviderConsoleTests(ApiTestCase):
         for path in ('/api/admin/system-flow','/api/admin/providers'):
             self.assertEqual(self.request('GET',path,tenant=None)[0],401)
             self.assertEqual(self.request('GET',path,tenant=2)[0],403)
-        for path in ('/api/admin/providers/test','/api/admin/providers/preview','/api/admin/ai-playground'):
+        for path in ('/api/admin/providers/test','/api/admin/ai-playground'):
             self.assertEqual(self.request('POST',path,{},tenant=2)[0],403)
         self.save('openai')
         self.save('openai_ai',model='text-demo')
-        self.save('elevenlabs',voice_id='synthetic-voice')
         with patch.dict(backend.os.environ,{'OPENAI_API_KEY':''}):
             data=self.get('/api/admin/system-flow',tenant=1)
         self.assertTrue(data['realtime']['configured'])
         self.assertEqual(data['realtime']['model'],'demo-model')
         self.assertEqual(data['phone_voice'],'openai')
-        self.assertFalse(data['elevenlabs_phone_bridge'])
         self.assertEqual(data['counts']['tenants'],2)
         self.assertNotIn('synthetic-private-key',json.dumps(data))
         self.assertNotIn('Original greeting',json.dumps(data))
@@ -47,35 +45,27 @@ class ProviderConsoleTests(ApiTestCase):
     def test_independent_encrypted_keys_preservation_removal_and_validation(self):
         self.assertEqual(self.save('openai')[0],200)
         self.assertEqual(self.save('openai_ai',api_key='another-synthetic-key')[0],200)
-        self.assertEqual(self.save('elevenlabs',voice_id='demo-voice')[0],200)
         self.assertEqual(self.save('openai_ai',api_key='',model='new-model')[0],200)
         with closing(backend.db()) as conn:
             rows={r['provider']:dict(r) for r in conn.execute('SELECT * FROM provider_settings')}
         self.assertNotEqual(rows['openai_ai']['api_key'],'another-synthetic-key')
         self.assertEqual(backend.reveal(rows['openai_ai']['api_key']),'another-synthetic-key')
         self.assertEqual(backend.reveal(rows['openai']['api_key']),'synthetic-private-key')
-        self.assertEqual(rows['elevenlabs']['voice_id'],'demo-voice')
-        self.assertEqual(self.save('elevenlabs',api_key='',clear_key=True)[0],200)
+        self.assertEqual(self.save('openai_ai',api_key='',clear_key=True)[0],200)
         saved=self.get('/api/admin/providers',tenant=1)
-        self.assertFalse(next(p for p in saved['items'] if p['provider']=='elevenlabs')['configured'])
+        self.assertFalse(next(p for p in saved['items'] if p['provider']=='openai_ai')['configured'])
         for values in ({'provider':'unknown'},{'voice_id':'../../voice'},{'model':'https://host/redirect?x=1'},{'api_key':'bad\nheader'}):
-            provider=values.get('provider','elevenlabs')
+            provider=values.get('provider','openai')
             self.assertEqual(self.save(provider,**{k:v for k,v in values.items() if k!='provider'})[0],400)
 
-    def test_preview_uses_saved_credentials_and_returns_no_secret(self):
-        self.save('elevenlabs',voice_id='demo-voice',model='eleven_flash_v2_5')
-        with patch.object(backend.urllib.request,'urlopen',return_value=io.BytesIO(b'ID3-synthetic-audio')) as upstream:
-            status,data,_=self.request('POST','/api/admin/providers/preview',{'provider':'elevenlabs','text':'Synthetic voice preview'},tenant=1)
-        self.assertEqual(status,200)
-        self.assertEqual(data['content_type'],'audio/mpeg')
-        req=upstream.call_args.args[0]
-        self.assertEqual(req.full_url,'https://api.elevenlabs.io/v1/text-to-speech/demo-voice?output_format=mp3_44100_128')
-        self.assertEqual(req.get_header('Xi-api-key'),'synthetic-private-key')
-        self.assertEqual(json.loads(req.data)['model_id'],'eleven_flash_v2_5')
-        self.assertNotIn('synthetic-private-key',json.dumps(data))
-        self.assertEqual(self.request('POST','/api/admin/providers/preview',{'provider':'elevenlabs','text':'x'*501},tenant=1)[0],400)
-        self.save('elevenlabs',enabled=False)
-        self.assertEqual(self.request('POST','/api/admin/providers/preview',{'provider':'elevenlabs','text':'hello'},tenant=1)[0],400)
+    def test_removed_provider_is_rejected_and_existing_rows_are_hidden(self):
+        self.assertEqual(self.save('elevenlabs')[0],400)
+        with closing(backend.db()) as conn:
+            conn.execute("INSERT INTO provider_settings(provider,api_key,model,enabled,updated_at) VALUES(?,?,?,?,?)",('elevenlabs',backend.protect('old-key'),'old-model',1,backend.now()))
+            conn.commit()
+        self.assertNotIn('elevenlabs',[p['provider'] for p in self.get('/api/admin/providers',tenant=1)['items']])
+        self.assertNotIn('elevenlabs',[p['provider'] for p in self.get('/api/admin/system-flow',tenant=1)['providers']])
+        self.assertEqual(self.request('POST','/api/admin/providers/preview',{'provider':'elevenlabs','text':'hello'},tenant=1)[0],404)
 
     def test_openai_text_preview_is_explicit_and_not_stored(self):
         self.save('openai_ai',model='text-demo')

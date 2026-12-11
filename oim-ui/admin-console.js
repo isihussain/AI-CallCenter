@@ -10,7 +10,6 @@
     loading = null,
     loadingEpoch = 0,
     snapshot = null,
-    audioUrl = null,
     selected = "realtime",
     zoom = 1,
     flowSequence = 0,
@@ -32,14 +31,6 @@
       model: "",
       kind: "ZEKA",
     },
-    {
-      id: "elevenlabs",
-      name: "ElevenLabs",
-      icon: "sliders",
-      note: "Panelde doğal ses üretimi ve dinleme.",
-      model: "eleven_flash_v2_5",
-      kind: "SES",
-    },
   ];
   const nodes = [
     {
@@ -59,16 +50,6 @@
       icon: "brain",
       provider: "openai_ai",
       info: "Yanıt Responses API üzerinden üretilir. Telefon ajanından bağımsızdır.",
-      view: "integrations",
-    },
-    {
-      id: "elevenlabs",
-      x: 505,
-      y: 60,
-      name: "ElevenLabs",
-      icon: "sliders",
-      provider: "elevenlabs",
-      info: "Deneme yanıtı veya yazdığınız metin seçilen ElevenLabs sesiyle okunur.",
       view: "integrations",
     },
     {
@@ -150,7 +131,6 @@
   ];
   const edges = [
     ["prompt", "openai_ai", "lab"],
-    ["openai_ai", "elevenlabs", "lab"],
     ["phone", "sip", "phone"],
     ["sip", "realtime", "phone"],
     ["realtime", "tools", "phone"],
@@ -219,8 +199,6 @@
       );
       if (!p?.configured) return t("Anahtar bekliyor");
       if (!p.enabled) return t("Devre dışı");
-      if (node.id === "elevenlabs" && !p.voice_id)
-        return t("Ses kimliği bekliyor");
       if (p.check_status === "error") return t("Son kontrol başarısız");
       return p.check_status === "ok"
         ? t("Bağlantı doğrulandı")
@@ -441,8 +419,6 @@
       model.maxLength = 100;
       model.placeholder = t("Sağlayıcınızdaki model kimliği");
       const key = field("API anahtarı", "api_key", "", "password");
-      if (profile.id === "elevenlabs")
-        field("Ses kimliği (Voice ID)", "voice_id", p.voice_id);
       const enabled = el("input");
       enabled.type = "checkbox";
       enabled.name = "enabled";
@@ -494,8 +470,6 @@
             enabled: enabled.checked,
             clear_key: clear.checked,
           };
-          if (profile.id === "elevenlabs")
-            body.voice_id = form.querySelector('[name="voice_id"]').value;
           const data = await request("/api/admin/providers", body);
           key.value = "";
           clear.checked = false;
@@ -573,54 +547,18 @@
       $("#provider-cards").replaceChildren();
       $("#ai-lab-output").value = "";
       $("#ai-lab-status").textContent = "";
-      clearAudio();
       renderFlow();
     }
   }
-  function clearAudio() {
-    const audio = $("#eleven-audio");
-    audio.pause?.();
-    audio.removeAttribute("src");
-    audio.hidden = true;
-    if (audioUrl) {
-      URL.revokeObjectURL(audioUrl);
-      audioUrl = null;
-    }
-  }
-  async function lab(action, button) {
+  async function lab(button) {
     const ticket = epoch;
     button.disabled = true;
     $("#ai-lab-status").textContent = t("İşleniyor…");
-    clearAudio();
     try {
-      const text =
-        action === "ai"
-          ? $("#ai-lab-input").value
-          : $("#ai-lab-output").value || $("#ai-lab-input").value;
-      const data = await request(
-        action === "ai"
-          ? "/api/admin/ai-playground"
-          : "/api/admin/providers/preview",
-        { provider: "elevenlabs", text },
-      );
+      const data = await request("/api/admin/ai-playground", { text: $("#ai-lab-input").value });
       if (ticket !== epoch || !admin) return;
-      if (action === "ai") {
-        $("#ai-lab-output").value = data.text;
-        $("#ai-lab-status").textContent = t(
-          "Yanıt hazır. En fazla 500 karakter seslendirebilirsiniz.",
-        );
-      } else {
-        const bytes = Uint8Array.from(atob(data.audio), (c) => c.charCodeAt(0));
-        audioUrl = URL.createObjectURL(
-          new Blob([bytes], { type: data.content_type }),
-        );
-        const audio = $("#eleven-audio");
-        audio.src = audioUrl;
-        audio.hidden = false;
-        $("#ai-lab-status").textContent = t(
-          "Ses hazır. Oynat düğmesine basın.",
-        );
-      }
+      $("#ai-lab-output").value = data.text;
+      $("#ai-lab-status").textContent = t("Yanıt hazır.");
     } catch (error) {
       if (ticket === epoch) $("#ai-lab-status").textContent = error.message;
     } finally {
@@ -629,11 +567,8 @@
   }
   $("#ai-lab-form").addEventListener("submit", (event) => {
     event.preventDefault();
-    lab("ai", event.currentTarget.querySelector('button[type="submit"]'));
+    lab(event.currentTarget.querySelector('button[type="submit"]'));
   });
-  $("#eleven-preview").addEventListener("click", (event) =>
-    lab("voice", event.currentTarget),
-  );
   $("#flow-refresh").addEventListener("click", refreshFlow);
   for (const [id, delta] of [
     ["flow-zoom-in", 0.15],
@@ -677,7 +612,6 @@
   root.addEventListener("oim:localechange", () => {
     renderFlow();
   });
-  root.addEventListener("pagehide", clearAudio);
   root.addEventListener("resize", fit);
   if (root.ResizeObserver)
     new root.ResizeObserver(fit).observe($("#flow-viewport"));

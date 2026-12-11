@@ -527,19 +527,15 @@
               >
             </div>
             <div class="integration-note">
-              Telefon sesi şu anda OpenAI Realtime üzerinden yürür. ElevenLabs,
-              aşağıdaki ses denemesinde kullanılır; telefon görüşmesi için
-              ayrıca ses köprüsü gerekir.
+              Telefon görüşmeleri OpenAI Realtime üzerinden yürütülür.
             </div>
             <div id="provider-cards" class="provider-cards"></div>
             <div class="provider-lab">
               <div>
-                <p class="eyebrow">DENE VE DİNLE</p>
-                <h3>AI → ElevenLabs</h3>
+                <p class="eyebrow">METİN DENEMESİ</p>
+                <h3>OpenAI AI</h3>
                 <p>
-                  Metin yazın, OpenAI AI yanıtını oluşturun ve ElevenLabs
-                  sesiyle dinleyin. Denemeler sağlayıcı kullanımına
-                  yansıyabilir.
+                  Metin yazın ve OpenAI AI yanıtını oluşturun. Denemeler sağlayıcı kullanımına yansıyabilir.
                 </p>
               </div>
               <form id="ai-lab-form">
@@ -555,25 +551,17 @@ Merhaba, size nasıl yardımcı olabilirim?</textarea
                 </label>
                 <div class="lab-actions">
                   <button class="button primary" type="submit">
-                    AI yanıtı oluştur</button
-                  ><button
-                    class="button secondary"
-                    type="button"
-                    id="eleven-preview"
-                  >
-                    Metni seslendir
-                  </button>
+                    AI yanıtı oluştur</button>
                 </div>
               </form>
               <label
-                >Yanıt / seslendirilecek metin<textarea
+                >Yanıt<textarea
                   id="ai-lab-output"
                   maxlength="500"
                   rows="4"
                   placeholder="AI yanıtı burada görünür. Doğrudan metin de yazabilirsiniz."
                 ></textarea>
               </label>
-              <audio id="eleven-audio" controls hidden preload="none"></audio>
               <p id="ai-lab-status" role="status" aria-live="polite"></p>
             </div>
           </section>

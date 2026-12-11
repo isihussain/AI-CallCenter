@@ -176,17 +176,13 @@ def public_provider(row):
     key = reveal(row['api_key'])
     return {'provider':row['provider'],'model':row['model'],'enabled':bool(row['enabled']),'configured':bool(key),'masked':'••••••••' if key else '', 'voice_id':row['voice_id'],'check_status':row['check_status'],'checked_at':row['checked_at']}
 
-PROVIDER_IDS = {'openai','openai_ai','elevenlabs','deepgram'}
+PROVIDER_IDS = {'openai','openai_ai','deepgram'}
 PROVIDER_LIMITS = {}
 PROVIDER_LOCK = threading.Lock()
 
-def provider_request(provider, key, model='', payload=None, voice_id=''):
-    if provider == 'elevenlabs':
-        url='https://api.elevenlabs.io/v1/text-to-speech/'+urllib.parse.quote(voice_id,safe='')+'?output_format=mp3_44100_128' if payload else 'https://api.elevenlabs.io/v1/user'
-        headers={'xi-api-key':key,'Content-Type':'application/json','Accept':'audio/mpeg' if payload else 'application/json'}
-    else:
-        url=('https://api.deepgram.com/v1/projects' if provider=='deepgram' else 'https://api.openai.com/v1/responses' if payload else 'https://api.openai.com/v1/models/'+urllib.parse.quote(model,safe=''))
-        headers={'Authorization':('Token ' if provider=='deepgram' else 'Bearer ')+key,'Content-Type':'application/json'}
+def provider_request(provider, key, model='', payload=None):
+    url=('https://api.deepgram.com/v1/projects' if provider=='deepgram' else 'https://api.openai.com/v1/responses' if payload else 'https://api.openai.com/v1/models/'+urllib.parse.quote(model,safe=''))
+    headers={'Authorization':('Token ' if provider=='deepgram' else 'Bearer ')+key,'Content-Type':'application/json'}
     req=urllib.request.Request(url,data=json.dumps(payload).encode() if payload else None,headers=headers)
     try:
         with urllib.request.urlopen(req,timeout=25) as response: body=response.read(3*1024*1024+1)
@@ -201,7 +197,7 @@ def provider_request(provider, key, model='', payload=None, voice_id=''):
 
 def admin_system_flow(conn):
     key,model=configured_openai()
-    providers={r['provider']:public_provider(r) for r in conn.execute('SELECT * FROM provider_settings')}
+    providers={r['provider']:public_provider(r) for r in conn.execute('SELECT * FROM provider_settings') if r['provider'] in PROVIDER_IDS}
     counts={
         'tenants':conn.execute('SELECT COUNT(*) FROM tenants WHERE role="customer"').fetchone()[0],
         'active':conn.execute('SELECT COUNT(*) FROM calls WHERE status IN ("incoming","active")').fetchone()[0],
@@ -211,7 +207,7 @@ def admin_system_flow(conn):
         'callbacks':conn.execute('SELECT COUNT(*) FROM callback_requests WHERE status="pending"').fetchone()[0],
         'appointments':conn.execute('SELECT COUNT(*) FROM appointments').fetchone()[0],
     }
-    return {'updated_at':now(),'counts':counts,'realtime':{'configured':bool(key),'model':model,'source':'saved' if providers.get('openai',{}).get('enabled') and providers.get('openai',{}).get('configured') else 'environment' if key else 'missing'},'providers':list(providers.values()),'phone_voice':'openai','elevenlabs_phone_bridge':False}
+    return {'updated_at':now(),'counts':counts,'realtime':{'configured':bool(key),'model':model,'source':'saved' if providers.get('openai',{}).get('enabled') and providers.get('openai',{}).get('configured') else 'environment' if key else 'missing'},'providers':list(providers.values()),'phone_voice':'openai'}
 
 def finalize_call(call_id):
     conn=db()
@@ -1022,8 +1018,8 @@ class Handler(BaseHTTPRequestHandler):
             rows=conn.execute('SELECT * FROM tenants WHERE role="customer" ORDER BY id DESC').fetchall(); return self.send_json({'items':[public_tenant(x) for x in rows]})
         if path == '/api/admin/providers':
             if s['role']!='admin': return self.send_json({'error':'Yetki yok'},403)
-            items={r['provider']:public_provider(r) for r in conn.execute('SELECT * FROM provider_settings ORDER BY provider')}
-            for name in ('openai','openai_ai','elevenlabs'):
+            items={r['provider']:public_provider(r) for r in conn.execute('SELECT * FROM provider_settings ORDER BY provider') if r['provider'] in PROVIDER_IDS}
+            for name in ('openai','openai_ai'):
                 items.setdefault(name,{'provider':name,'model':'gpt-realtime' if name=='openai' else '', 'enabled':False,'configured':False,'masked':'','voice_id':'','check_status':'unchecked','checked_at':None})
             return self.send_json({'items':list(items.values())})
         if path == '/api/admin/system-flow':
@@ -1388,11 +1384,10 @@ Appointment policy:
             conn.execute('''INSERT INTO tenant_retention(tenant_id,transcript_retention_days,updated_at) VALUES(?,?,?)
                 ON CONFLICT(tenant_id) DO UPDATE SET transcript_retention_days=excluded.transcript_retention_days,updated_at=excluded.updated_at''',(tid,days,now()))
             conn.commit(); return self.send_json({'ok':True,'tenant_id':tid,'transcript_retention_days':days})
-        if path in {'/api/admin/providers/test','/api/admin/providers/preview','/api/admin/ai-playground'}:
+        if path in {'/api/admin/providers/test','/api/admin/ai-playground'}:
             if s['role']!='admin': return self.send_json({'error':'Yetki yok'},403)
             provider='openai_ai' if path.endswith('ai-playground') else str(data.get('provider','')).strip().lower()
             if provider not in PROVIDER_IDS: return self.send_json({'error':'Geçersiz sağlayıcı'},400)
-            if path.endswith('/preview') and provider!='elevenlabs': return self.send_json({'error':'Ses denemesi için ElevenLabs seçin.'},400)
             row=conn.execute('SELECT * FROM provider_settings WHERE provider=?',(provider,)).fetchone()
             if not row: return self.send_json({'ok':False,'error':'Sağlayıcı tanımlı değil'},404)
             key=reveal(row['api_key'])
@@ -1404,24 +1399,17 @@ Appointment policy:
             if not is_test:
                 if not isinstance(data.get('text'),str): return self.send_json({'error':'Metin gerekli.'},400)
                 text=str(data.get('text','')).strip()
-                limit=500 if provider=='elevenlabs' else 1000
-                if not text or len(text)>limit: return self.send_json({'error':f'Metin 1–{limit} karakter olmalı.'},400)
-                if provider=='elevenlabs':
-                    if not row['voice_id']: return self.send_json({'error':'Ses kimliği gerekli.'},400)
-                    payload={'text':text,'model_id':row['model'] or 'eleven_flash_v2_5'}
-                else: payload={'model':row['model'],'input':text,'max_output_tokens':400,'store':False}
+                if not text or len(text)>1000: return self.send_json({'error':'Metin 1–1000 karakter olmalı.'},400)
+                payload={'model':row['model'],'input':text,'max_output_tokens':400,'store':False}
             with PROVIDER_LOCK:
                 recent=[x for x in PROVIDER_LIMITS.get(s['tenant_id'],[]) if x>now()-60]
                 if len(recent)>=6: return self.send_json({'error':'Bir dakika içinde en fazla 6 deneme yapabilirsiniz.'},429)
                 PROVIDER_LIMITS[s['tenant_id']]=recent+[now()]
             try:
-                body=provider_request(provider,key,row['model'],payload,row['voice_id'])
+                body=provider_request(provider,key,row['model'],payload)
                 if is_test:
                     conn.execute('UPDATE provider_settings SET check_status="ok",checked_at=? WHERE provider=?',(now(),provider)); conn.commit()
                     return self.send_json({'ok':True,'provider':provider,'message':'Bağlantı başarılı'})
-                if provider=='elevenlabs':
-                    if not body: raise ValueError('Sağlayıcı ses döndürmedi.')
-                    return self.send_json({'ok':True,'audio':base64.b64encode(body).decode(),'content_type':'audio/mpeg'})
                 result=json.loads(body)
                 if not isinstance(result,dict): raise ValueError('Sağlayıcı yanıtı okunamadı.')
                 output='\n'.join(part.get('text','') for item in result.get('output',[]) if item.get('type')=='message' for part in item.get('content',[]) if part.get('type')=='output_text')

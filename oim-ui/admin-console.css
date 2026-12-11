@@ -222,7 +222,6 @@
   color: var(--flow-mint);
   background: #293345;
 }
-.node-elevenlabs .node-icon,
 .node-openai_ai .node-icon,
 .node-prompt .node-icon {
   color: #c4a6ff;
@@ -388,10 +387,6 @@
   background: #ecf6f1;
   color: #267351;
   font-size: 21px;
-}
-.provider-elevenlabs .provider-logo {
-  background: #eee8fa;
-  color: #74549c;
 }
 .provider-card h3 {
   margin: 20px 0 8px;

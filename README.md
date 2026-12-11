@@ -6,34 +6,6 @@ An open-source starting point for a multi-tenant AI telephone assistant. It comb
 
 The project is a self-hosted application codebase, not a hosted service. You operate the server, telephone routes, provider accounts, customer data, backups, and legal notices.
 
-## Product Screenshots
-
-All screenshots use synthetic demo accounts, calls, and settings. Names, counts, caller IDs, and model IDs are examples; the images contain no customer records, live call traffic, or provider credentials.
-
-### System flow
-
-This view separates voice previews from the phone-call route. Follow the phone path from the incoming call through SIP/PBX and OpenAI Realtime to the agent tools. Moving dots show the configured direction; they do not represent live network traffic.
-
-![English administrator system-flow dashboard showing the voice preview and phone-call routes](docs/images/system-flow-admin-en.png)
-
-[View the full-size system-flow screenshot](docs/images/system-flow-admin-en.png)
-
-### Provider connections
-
-Each provider has separate model, key, and enabled settings. The example shows OpenAI Realtime for phone audio, OpenAI AI for text, and ElevenLabs for speech previews. The displayed model IDs are synthetic.
-
-![English provider settings for OpenAI Realtime, OpenAI AI, and ElevenLabs](docs/images/provider-connections-en.png)
-
-[View the full-size provider screenshot](docs/images/provider-connections-en.png)
-
-### Mobile system flow
-
-On narrow screens, the system flow offers a readable node list and keeps the selected connection details available without requiring a wide diagram.
-
-<img src="docs/images/system-flow-mobile-en.jpg" alt="English mobile system-flow view with a node list and connection details" width="375">
-
-[View the full-size mobile screenshot](docs/images/system-flow-mobile-en.jpg)
-
 ## What it includes
 
 - **Tenant accounts:** administrator and customer roles, password hashing, cookie sessions, bounded and thread-safe login throttling, per-customer records, and tenant-scoped API routes.
@@ -189,7 +161,7 @@ The CSV report downloads all matching call pages. It stops if any page fails, ra
 
 ## Readiness, monitoring, reviews, and privacy
 
-Administrators also have an interactive **System flow** dashboard with aggregate call counters, selectable nodes, source/destination details, zoom controls, and a mobile list view. **API connections** provides separate encrypted settings for OpenAI Realtime, OpenAI AI, and ElevenLabs, plus explicit text and voice previews. The current phone route uses OpenAI SIP; ElevenLabs phone audio requires a separate media bridge. See [admin connections and system flow](docs/admin-console.md) for setup, limits, and endpoint details.
+Administrators have a **System flow** dashboard with aggregate call counters, selectable nodes, zoom controls, and a mobile list view. **API connections** provides separate encrypted settings for OpenAI Realtime and OpenAI AI, plus a text preview. The phone route uses OpenAI Realtime SIP. See [admin connections and system flow](docs/admin-console.md) for setup and endpoint details.
 
 The dashboard includes a tenant-scoped setup readiness panel, a greeting preview, active and failed call monitoring, a callback queue, editable call reviews, and usage reports. The greeting preview uses the saved text and optional browser speech; it does not place a telephone test call or verify an operator PBX route. Human follow-up is recorded as a callback request, not a live transfer. Quality indicators use a documented deterministic rubric and show which signals were available.
 

@@ -7,12 +7,11 @@ const html = fs.readFileSync(path.join(UI, "index.html"), "utf8");
 function setup(role = "admin") {
   const writes = [],
     reads = [];
-  const providers = ["openai", "openai_ai", "elevenlabs"].map((provider) => ({
+  const providers = ["openai", "openai_ai"].map((provider) => ({
     provider,
     configured: true,
     enabled: true,
     model: "demo-model",
-    voice_id: "demo-voice",
     check_status: "unchecked",
   }));
   const flow = {
@@ -57,15 +56,12 @@ test("admin flow has real counters, selectable nodes, list view, and independent
   const env = setup();
   await flush();
   await flush();
-  assert.equal(env.document.querySelectorAll("#provider-cards form").length, 3);
+  assert.equal(env.document.querySelectorAll("#provider-cards form").length, 2);
   assert.match(env.document.querySelector("#flow-metrics").textContent, /18/);
-  const eleven = env.document.querySelector('[data-flow-node="elevenlabs"]');
-  eleven.click();
-  assert.equal(eleven.getAttribute("aria-pressed"), "true");
-  assert.match(
-    env.document.querySelector("#flow-inspector").textContent,
-    /selected ElevenLabs voice/,
-  );
+  const realtime = env.document.querySelector('[data-flow-node="realtime"]');
+  realtime.click();
+  assert.equal(realtime.getAttribute("aria-pressed"), "true");
+  assert.match(env.document.querySelector("#flow-inspector").textContent, /OpenAI Realtime/);
   env.document.querySelector("#flow-toggle").click();
   assert.equal(env.document.querySelector("#flow-list").hidden, false);
   env.document.querySelector("#flow-pause").click();
@@ -79,15 +75,13 @@ test("saving one provider sends only its form and clears the typed secret after 
   const env = setup();
   await flush();
   await flush();
-  const form = env.document.querySelector('form[data-provider="elevenlabs"]');
+  const form = env.document.querySelector('form[data-provider="openai_ai"]');
   form.querySelector("[name=api_key]").value = "synthetic-secret";
-  form.querySelector("[name=voice_id]").value = "another-voice";
   form.dispatchEvent(new env.window.Event("submit"));
   await flush();
   await flush();
   assert.equal(env.writes.length, 1);
-  assert.equal(env.writes[0].body.provider, "elevenlabs");
-  assert.equal(env.writes[0].body.voice_id, "another-voice");
+  assert.equal(env.writes[0].body.provider, "openai_ai");
   assert.equal(form.querySelector("[name=api_key]").value, "");
   assert.equal(
     env.document.querySelector('form[data-provider="openai"] [name=model]')
