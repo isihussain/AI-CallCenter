@@ -13,6 +13,8 @@
   let requestSequence = 0;
   let lastLiveSignature = null;
   let lastAlertSignature = null;
+  let usageSequence = 0;
+  let analyticsSequence = 0;
   const dateInput = (date) => date.toISOString().slice(0, 10);
 
   async function request(path, options = {}) {
@@ -32,15 +34,16 @@
     const me = await request("/api/me");
     let tenantId = Number(me.user.id);
     let tenantName = me.user.name;
+    let availableTenants = [];
     if (me.user.role === "admin") {
       const list = await request("/api/admin/tenants");
-      tenantOptions = list.items || [];
+      availableTenants = list.items || [];
       const selector = $("#dashboard-tenant");
-      tenantId = Number(selector?.value) || Number(tenantOptions[0]?.id) || 0;
+      tenantId = Number(selector?.value) || Number(availableTenants[0]?.id) || 0;
       tenantName =
-        tenantOptions.find((item) => Number(item.id) === tenantId)?.name || "";
+        availableTenants.find((item) => Number(item.id) === tenantId)?.name || "";
     }
-    return { role: me.user.role, tenantId, tenantName };
+    return { role: me.user.role, tenantId, tenantName, availableTenants };
   }
   function tenantQuery(value = context?.tenantId) {
     return context?.role === "admin"
@@ -378,10 +381,13 @@
     );
   }
   async function loadUsage() {
+    const ticket = ++usageSequence, generation = requestSequence;
     try {
-      renderUsage(await request("/api/usage-report" + usageQuery()));
+      const data = await request("/api/usage-report" + usageQuery());
+      if (ticket !== usageSequence || generation !== requestSequence) return;
+      renderUsage(data);
     } catch (error) {
-      status("#usage-status", error.message);
+      if (ticket === usageSequence && generation === requestSequence) status("#usage-status", error.message);
     }
   }
   function analyticsQuery() {
@@ -478,10 +484,13 @@
     }
   }
   async function loadAnalytics() {
+    const ticket = ++analyticsSequence, generation = requestSequence;
     try {
-      renderAnalytics(await request("/api/analytics/summary" + analyticsQuery()));
+      const data = await request("/api/analytics/summary" + analyticsQuery());
+      if (ticket !== analyticsSequence || generation !== requestSequence) return;
+      renderAnalytics(data);
     } catch (error) {
-      status("#analytics-status", error.message);
+      if (ticket === analyticsSequence && generation === requestSequence) status("#analytics-status", error.message);
     }
   }
   async function loadCallbacks() {
@@ -609,8 +618,10 @@
   }
   async function loadRetention() {
     if (!context?.tenantId) return;
+    const tenantId = context.tenantId, generation = requestSequence;
     try {
-      const data = await request("/api/privacy" + tenantQuery());
+      const data = await request("/api/privacy" + tenantQuery(tenantId));
+      if (generation !== requestSequence || context?.tenantId !== tenantId) return;
       const value =
         data.transcript_retention_days == null
           ? ""
@@ -626,7 +637,7 @@
         ? t("Son temizlik: {0}", { 0: formatTime(data.last_purged_at) })
         : t("Henüz zamanlanmış temizlik çalışmadı.");
     } catch (error) {
-      status("#retention-status", error.message);
+      if (generation === requestSequence && context?.tenantId === tenantId) status("#retention-status", error.message);
     }
   }
   async function loadAll() {
@@ -635,6 +646,7 @@
       const nextContext = await getContext();
       if (active !== requestSequence) return;
       context = nextContext;
+      tenantOptions = nextContext.availableTenants;
       fillUsageTenants();
       fillAnalyticsTenants();
       await Promise.allSettled([

@@ -9,6 +9,7 @@ const html = fs.readFileSync(path.join(UI, "index.html"), "utf8");
 test("operations panels load tenant-scoped readiness, monitoring, usage, callbacks, and retention", async () => {
   const requests = [];
   let analyticsEmpty = false;
+  let pendingAnalytics = null;
   let liveAlerts = [];
   const notifications = [];
   const env = environment(html, "en", async (url, options = {}) => {
@@ -93,6 +94,11 @@ test("operations panels load tenant-scoped readiness, monitoring, usage, callbac
         alerts: liveAlerts,
       },
     };
+    if (pathName === "/api/analytics/summary" && pendingAnalytics) {
+      const resolve = pendingAnalytics;
+      pendingAnalytics = null;
+      return new Promise((finish) => resolve(() => finish({ok:true,json:async()=>values[pathName]})));
+    }
     if (pathName === "/api/analytics/summary" && analyticsEmpty)
       values[pathName] = { filters: {}, kpis: { total_calls: 0, success_rate_percent: null, average_duration_seconds: null, estimated_openai_usd: null, metered_calls: 0 }, by_status: {}, by_outcome: {}, conversion: {} };
     return { ok: true, json: async () => values[pathName] || { ok: true } };
@@ -127,12 +133,19 @@ test("operations panels load tenant-scoped readiness, monitoring, usage, callbac
   assert.equal(env.document.querySelector("#analytics-success-rate").textContent, "90%");
   assert.equal(env.document.querySelector("#analytics-avg-duration").textContent, "60s");
   assert.equal(env.document.querySelector("#analytics-conversions").textContent, "3");
+  let releaseOldAnalytics;
+  pendingAnalytics = (release) => { releaseOldAnalytics = release; };
+  env.document.querySelector("#analytics-refresh").click();
+  await flush();
   analyticsEmpty = true;
   env.document.querySelector("#analytics-refresh").click();
   await flush();
   assert.equal(env.document.querySelector("#analytics-success-rate").textContent, "—");
   assert.equal(env.document.querySelector("#analytics-avg-duration").textContent, "—");
   assert.equal(env.document.querySelector("#analytics-openai-usd").textContent, "—");
+  releaseOldAnalytics();
+  await flush();
+  assert.equal(env.document.querySelector("#analytics-success-rate").textContent, "—");
   env.document.querySelector("#enable-alert-notifications").click();
   await flush();
   assert.match(env.document.querySelector("#alert-notification-status").textContent, /Notifications enabled/);
