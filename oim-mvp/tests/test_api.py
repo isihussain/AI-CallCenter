@@ -577,6 +577,46 @@ class OperationsFeatureTests(ApiTestCase):
             call=conn.execute("SELECT tenant_id,status FROM calls WHERE call_id='realtime-call-id'").fetchone()
         self.assertEqual((call["tenant_id"],call["status"]),(2,"active"))
 
+    def test_simulated_incoming_call_greeting_and_conversation(self):
+        with closing(backend.db()) as conn, conn:
+            conn.execute("INSERT INTO tenant_sip(tenant_id,username,did,domain,password,updated_at) VALUES(2,'sip-2','+1 555 000 2000','sip.example.test','',?)",(backend.now(),))
+        event={'type':'realtime.call.incoming','data':{'call_id':'synthetic-dialogue','to':'+1 555 000 2000'}}
+        secret_key=b'synthetic-webhook-key'; secret='whsec_'+backend.base64.b64encode(secret_key).decode()
+        webhook_id='synthetic-dialogue-event'; timestamp=str(backend.now())
+        signed=(webhook_id+'.'+timestamp+'.').encode()+json.dumps(event).encode()
+        signature=backend.base64.b64encode(backend.hmac.new(secret_key,signed,backend.hashlib.sha256).digest()).decode()
+        headers={'webhook-id':webhook_id,'webhook-timestamp':timestamp,'webhook-signature':'v1,'+signature}
+        sent=[]
+        events=iter([
+            {'type':'conversation.item.input_audio_transcription.completed','transcript':'Can I book?'},
+            {'type':'response.output_audio_transcript.done','transcript':'How can I help?'},
+            {'type':'realtime.call.ended'},
+        ])
+        class Socket:
+            async def __aenter__(self): return self
+            async def __aexit__(self,*args): return None
+            async def send(self,message): sent.append(json.loads(message))
+            def __aiter__(self): return self
+            async def __anext__(self):
+                try: return json.dumps(next(events))
+                except StopIteration: raise StopAsyncIteration
+        fake=types.SimpleNamespace(connect=lambda *args,**kwargs:Socket(),ConnectionClosed=type('ConnectionClosed',(Exception,),{}))
+        def start(call_id,tenant_id): asyncio.run(backend.realtime_sideband(call_id,tenant_id))
+        with patch.dict(sys.modules,{'websockets':fake}), patch.dict('os.environ',{'OPENAI_WEBHOOK_SECRET':secret}), \
+             patch.object(backend,'configured_openai',return_value=('synthetic-key','gpt-realtime')), \
+             patch.object(backend,'start_realtime_sideband',side_effect=start), \
+             patch.object(backend.urllib.request,'urlopen',return_value=object()), patch('builtins.print'):
+            status,data,_=self.request('POST','/api/openai/webhook',event,tenant=None,extra_headers=headers)
+        self.assertEqual((status,data['accepted']),(200,True))
+        self.assertEqual(sent[0]['type'],'response.create')
+        self.assertEqual(sent[0]['response']['output_modalities'],['audio'])
+        self.assertIn('Original greeting 2',sent[0]['response']['instructions'])
+        with closing(backend.db()) as conn:
+            row=conn.execute('SELECT tenant_id,status,transcript FROM calls WHERE call_id=?',('synthetic-dialogue',)).fetchone()
+        self.assertEqual((row['tenant_id'],row['status']),(2,'ended'))
+        self.assertIn('Müşteri: Can I book?',row['transcript'])
+        self.assertIn('AI: How can I help?',row['transcript'])
+
     def test_realtime_webhook_redelivery_retries_a_failed_accept(self):
         with closing(backend.db()) as conn, conn:
             conn.execute("INSERT INTO tenant_sip(tenant_id,username,did,domain,password,updated_at) VALUES(2,'sip-2','+1 555 000 2000','sip.example.test','',?)",(backend.now(),))
