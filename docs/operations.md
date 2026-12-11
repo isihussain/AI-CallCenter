@@ -12,6 +12,8 @@ All endpoints below require an authenticated dashboard session. Customer request
 
 `GET /api/live-calls?tenant_id=2` returns active calls and the 20 most recent failed calls for the selected tenant. The dashboard polls this endpoint while the monitoring panel is open. Failure codes map to fixed, actionable text; raw provider responses are not returned or written to application logs.
 
+The panel also shows alerts for three or more failed calls in the last 30 minutes, a failed saved OpenAI connection check, and pending callbacks whose follow-up time has arrived. Browser notifications are optional and require the visitor's permission. They work only while the live monitoring page is open and refreshes; they are not a background service and do not verify SIP registration or detect failures that never reach this application.
+
 ## Call reviews and quality indicators
 
 Call history includes `review_outcome`, `review_summary`, `review_notes`, `quality_score`, `quality_coverage`, and `quality_signals` for each item. `POST /api/call-review` accepts a call ID, outcome (`resolved`, `appointment_booked`, `callback_needed`, `unresolved`, or empty), summary, and team notes. Text fields are limited to 2,000 characters. Writes must refer to a call owned by the selected tenant.
@@ -23,6 +25,7 @@ The summary draft extracts up to two caller transcript lines and the latest assi
 The Realtime assistant may invoke `request_human_callback` after the caller confirms a return phone number. The callback request is saved once per call, and the assistant is told to confirm it only after a successful save. This requests a later callback; it does not transfer an active SIP call.
 
 - `GET /api/callbacks?tenant_id=2` lists that tenant's requests.
+- `POST /api/callbacks/{id}/details` saves an assignee, note, and optional Unix follow-up timestamp for the selected tenant. A due follow-up appears in live monitoring; no call is placed automatically.
 - `POST /api/callbacks/{id}/complete` marks one of the selected tenant's requests completed.
 
 Callback requests contain customer contact details. Restrict dashboard access and apply the privacy and operational policies appropriate to the deployment.
@@ -32,6 +35,8 @@ Callback requests contain customer contact details. Restrict dashboard access an
 `GET /api/usage-report?date_from=2026-10-01&date_to=2026-10-31&tenant_id=2` returns UTC daily totals and per-tenant totals. The inclusive date range may span at most 93 days. Customers always see their own usage; administrators can omit `tenant_id` to compare customer totals or select one tenant.
 
 Platform credits billed and estimated OpenAI provider cost are separate fields. Provider cost is `null` when no usage estimate exists; partial estimates include only calls with provider usage records. Do not interpret missing provider measurements as zero cost.
+
+The analytics completion rate measures calls marked ended divided by calls marked ended or failed. It is not a measure of whether the caller's issue was resolved. The rate, average duration, and estimated cost remain unavailable when their respective input data is absent. Estimated cost includes only metered calls.
 
 ## Transcript retention
 

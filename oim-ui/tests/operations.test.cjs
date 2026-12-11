@@ -149,3 +149,43 @@ test("operations panels load tenant-scoped readiness, monitoring, usage, callbac
   assert.ok(requests.some((entry) => entry.pathName === "/api/analytics/summary"));
   assert.ok(requests.every((entry) => !entry.url.includes("tenant_id=3")));
 });
+
+test("late callback responses cannot replace the selected customer's list", async () => {
+  let resolveOld;
+  const oldResponse = new Promise((resolve) => { resolveOld = resolve; });
+  const env = environment(html, "en", async (url) => {
+    const parsed = new URL(url, "http://localhost");
+    let value = {};
+    if (parsed.pathname === "/api/me") value = { user: { id: 1, name: "Admin", role: "admin" } };
+    else if (parsed.pathname === "/api/admin/tenants") value = { items: [{id:2,name:"First"},{id:3,name:"Second"}] };
+    else if (parsed.pathname === "/api/callbacks") {
+      if (parsed.searchParams.get("tenant_id") === "2") return oldResponse;
+      value = {items:[{id:3,phone:"SECOND-CALLBACK",reason:"",status:"pending",created_at:1}]};
+    } else if (parsed.pathname === "/api/readiness") value = {checks:[]};
+    else if (parsed.pathname === "/api/tenant/ai-settings") value = {};
+    else if (parsed.pathname === "/api/live-calls") value = {active:[],failures:[],alerts:[]};
+    else if (parsed.pathname === "/api/usage-report") value = {filters:{},daily:[],tenants:[]};
+    else if (parsed.pathname === "/api/analytics/summary") value = {filters:{},kpis:{},by_status:{},by_outcome:{},conversion:{}};
+    else if (parsed.pathname === "/api/privacy") value = {};
+    return {ok:true,json:async()=>value};
+  });
+  env.context.setInterval = () => 0;
+  env.context.location = env.window.location;
+  env.context.Option = function Option(label, value) { const option = env.document.createElement("option"); option.textContent=label; option.value=value; return option; };
+  for (const id of ["usage-tenant", "analytics-tenant"]) {
+    const select = env.document.getElementById(id);
+    select.add = (option) => select.append(option);
+  }
+  const selector = env.document.querySelector("#dashboard-tenant");
+  for (const id of [2,3]) { const option=env.document.createElement("option"); option.value=String(id); option.textContent=String(id); selector.append(option); }
+  selector.value="2";
+  env.run("operations.js");
+  await flush(); await flush();
+  selector.value="3";
+  selector.dispatchEvent(new env.window.Event("change"));
+  await flush(); await flush();
+  resolveOld({ok:true,json:async()=>({items:[{id:2,phone:"FIRST-CALLBACK",status:"pending",created_at:1}]})});
+  await flush(); await flush();
+  assert.match(env.document.querySelector("#callbacks-body").textContent,/SECOND-CALLBACK/);
+  assert.doesNotMatch(env.document.querySelector("#callbacks-body").textContent,/FIRST-CALLBACK/);
+});

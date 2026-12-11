@@ -6,13 +6,13 @@ Create the backup key once in a private location using the same Python environme
 
 ```sh
 umask 077
-python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())' > /secure/location/backup.key
+python -c 'import os; from cryptography.fernet import Fernet; fd=os.open("/secure/location/backup.key", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600); os.write(fd, Fernet.generate_key()); os.close(fd)'
 ```
 
 Use the paths for your installation and place the archive in protected storage. The destination must not already exist.
 
 ```sh
-python scripts/secure_backup.py create --database /data/app.db --application-key /data/app.secret --backup /secure/location/app-backup.enc --backup-key-file /secure/location/backup.key
+python scripts/secure_backup.py create --database /data/oim.db --application-key /data/.secret --backup /secure/location/app-backup.enc --backup-key-file /secure/location/backup.key
 python scripts/secure_backup.py verify --backup /secure/location/app-backup.enc --backup-key-file /secure/location/backup.key
 python scripts/secure_backup.py restore --backup /secure/location/app-backup.enc --backup-key-file /secure/location/backup.key --restore-dir /secure/location/restore-test
 ```

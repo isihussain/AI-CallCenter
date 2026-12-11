@@ -204,9 +204,10 @@
   async function loadLive() {
     if (!context?.tenantId) return;
     const tenantId = context.tenantId;
+    const sequence = requestSequence;
     try {
       const data = await request("/api/live-calls" + tenantQuery(tenantId));
-      if (!context || context.tenantId !== tenantId) return;
+      if (sequence !== requestSequence || !context || context.tenantId !== tenantId) return;
       const active = $("#active-call-list"),
         failures = $("#failed-call-list");
       const alerts = $("#operations-alerts");
@@ -485,8 +486,12 @@
   }
   async function loadCallbacks() {
     if (!context?.tenantId) return;
+    const tenantId = context.tenantId;
+    const role = context.role;
+    const sequence = requestSequence;
     try {
-      const data = await request("/api/callbacks" + tenantQuery());
+      const data = await request("/api/callbacks" + tenantQuery(tenantId));
+      if (sequence !== requestSequence || !context || context.tenantId !== tenantId || context.role !== role) return;
       const body = $("#callbacks-body");
       body.replaceChildren();
       for (const item of data.items || []) {
@@ -532,6 +537,7 @@
         form.append(save);
         form.addEventListener("submit", async (event) => {
           event.preventDefault();
+          if (sequence !== requestSequence || !context || context.tenantId !== tenantId || context.role !== role) return;
           const date = inputs.remind_at.value ? new Date(inputs.remind_at.value) : null;
           if (date && !Number.isFinite(date.getTime())) {
             status("#callbacks-status", t("Takip zamanı geçersiz."));
@@ -541,7 +547,7 @@
           try {
             await request(`/api/callbacks/${item.id}/details`, {
               method: "POST",
-              body: JSON.stringify({ tenant_id: context.tenantId, assignee: inputs.assignee.value, notes: inputs.notes.value, remind_at: date ? Math.floor(date.getTime() / 1000) : null }),
+              body: JSON.stringify({ tenant_id: tenantId, assignee: inputs.assignee.value, notes: inputs.notes.value, remind_at: date ? Math.floor(date.getTime() / 1000) : null }),
             });
             status("#callbacks-status", t("Takip bilgileri kaydedildi."));
           } catch (error) {
@@ -558,14 +564,15 @@
           button.className = "button outline";
           button.textContent = t("Tamamlandı olarak işaretle");
           button.addEventListener("click", async () => {
+            if (sequence !== requestSequence || !context || context.tenantId !== tenantId || context.role !== role) return;
             button.disabled = true;
             status("#callbacks-status", t("Kaydediliyor…"));
             try {
               await request(`/api/callbacks/${item.id}/complete`, {
                 method: "POST",
                 body: JSON.stringify(
-                  context.role === "admin"
-                    ? { tenant_id: context.tenantId }
+                  role === "admin"
+                    ? { tenant_id: tenantId }
                     : {},
                 ),
               });
@@ -625,8 +632,9 @@
   async function loadAll() {
     const active = ++requestSequence;
     try {
-      context = await getContext();
+      const nextContext = await getContext();
       if (active !== requestSequence) return;
+      context = nextContext;
       fillUsageTenants();
       fillAnalyticsTenants();
       await Promise.allSettled([
