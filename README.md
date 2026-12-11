@@ -6,6 +6,20 @@ An open-source starting point for a multi-tenant AI telephone assistant. It comb
 
 The project is a self-hosted application codebase, not a hosted service. You operate the server, telephone routes, provider accounts, customer data, backups, and legal notices.
 
+## Contents
+
+- [Screenshots](#product-screenshots)
+- [Features](#what-it-includes)
+- [Architecture](#architecture)
+- [Requirements](#requirements)
+- [Docker quick start](#quick-start-with-docker)
+- [Installation without Docker](#quick-start-without-docker)
+- [Production deployment](#linux-production-deployment)
+- [Configuration](#configuration-reference)
+- [OpenAI Realtime and PBX setup](#openai-realtime-and-pbx-setup)
+- [Tests](#tests)
+- [Operations and data protection](#operations-and-data-protection)
+
 ## Product Screenshots
 
 All screenshots use synthetic demo accounts, calls, and settings. Names, counts, caller IDs, and model IDs are examples; the images contain no customer records, live call traffic, or provider credentials.
@@ -53,6 +67,14 @@ The telephone path depends on your SIP provider and PBX. This repository does no
 See the [security review](docs/security-review.md) for the source-review scope, changes, verification limits, and GitHub security automation.
 
 ## Architecture
+
+![Architecture diagram showing the telephone, dashboard, backend, and external integration flows](docs/images/architecture-diagram.png)
+
+[View the full-size architecture diagram](docs/images/architecture-diagram.png)
+
+The diagram describes the repository's components and their relationships. Solid arrows show the main paths; dotted arrows show optional integrations. The diagram shows ElevenLabs as a dashboard voice preview: the phone-call path in the default branch uses OpenAI Realtime SIP. Provider previews and dashboard indicators do not verify a live telephone route.
+
+A SIP provider and PBX route incoming calls to OpenAI Realtime. The Python API receives signed incoming-call webhooks, accepts calls, manages the sideband session and tools, and stores tenant and call data in SQLite. The browser uses the same HTTPS origin for the static dashboard and API. Calendar and Telegram require separate configuration.
 
 ```text
 Caller → SIP provider / PBX → OpenAI Realtime SIP
@@ -172,7 +194,7 @@ Other integrations are configured in the dashboard: Telegram bot token and chat,
 ## OpenAI Realtime and PBX setup
 
 1. Configure a provider key in the administrator dashboard or set the server-side `OPENAI_API_KEY` fallback.
-2. Create a webhook in your AI provider account that targets `https://YOUR_DOMAIN/api/openai/webhook`. Store its signing secret as `OPENAI_WEBHOOK_SECRET` and keep it private.
+2. In the same OpenAI project used by the SIP target, create a webhook for `realtime.call.incoming` targeting `https://YOUR_DOMAIN/api/openai/webhook`. Store its signing secret as `OPENAI_WEBHOOK_SECRET` in the server environment and keep it private. Restart the API after changing the environment. Requests are rejected when the secret is missing or the signature is invalid.
 3. Configure the provider and PBX to route the inbound SIP call to the Realtime SIP endpoint used by this application. Confirm codecs, network access, RTP media, caller-ID handling, and any carrier allowlists with your SIP provider.
 4. In the administrator dashboard, create a customer and enter the correct SIP credentials for that tenant. The voice agent reads its configured greeting immediately when the Realtime sideband connects, even if the caller has not spoken yet.
 5. Test with a controlled test trunk and a non-production customer account before routing public calls.
