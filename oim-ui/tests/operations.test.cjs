@@ -9,6 +9,8 @@ const html = fs.readFileSync(path.join(UI, "index.html"), "utf8");
 test("operations panels load tenant-scoped readiness, monitoring, usage, callbacks, and retention", async () => {
   const requests = [];
   let analyticsEmpty = false;
+  let liveAlerts = [];
+  const notifications = [];
   const env = environment(html, "en", async (url, options = {}) => {
     const pathName = new URL(url, "http://localhost").pathname;
     requests.push({ url: String(url), pathName, options });
@@ -88,6 +90,7 @@ test("operations panels load tenant-scoped readiness, monitoring, usage, callbac
       "/api/live-calls": {
         active: [{ call_id: "active-call-1", started_at: 1793232000 }],
         failures: [],
+        alerts: liveAlerts,
       },
     };
     if (pathName === "/api/analytics/summary" && analyticsEmpty)
@@ -95,6 +98,9 @@ test("operations panels load tenant-scoped readiness, monitoring, usage, callbac
     return { ok: true, json: async () => values[pathName] || { ok: true } };
   });
   env.context.setInterval = () => 0;
+  env.window.Notification = function Notification(title, options) { notifications.push({title, options}); };
+  env.window.Notification.permission = "granted";
+  env.window.Notification.requestPermission = async () => "granted";
   env.context.location = env.window.location;
   env.context.Option = function Option(label, value) {
     const option = env.document.createElement("option");
@@ -127,6 +133,17 @@ test("operations panels load tenant-scoped readiness, monitoring, usage, callbac
   assert.equal(env.document.querySelector("#analytics-success-rate").textContent, "—");
   assert.equal(env.document.querySelector("#analytics-avg-duration").textContent, "—");
   assert.equal(env.document.querySelector("#analytics-openai-usd").textContent, "—");
+  env.document.querySelector("#enable-alert-notifications").click();
+  await flush();
+  assert.match(env.document.querySelector("#alert-notification-status").textContent, /Notifications enabled/);
+  liveAlerts = [{code: "recent_call_failures", count: 3}];
+  env.document.querySelector("#live-refresh").click();
+  await flush();
+  assert.equal(notifications.length, 1);
+  assert.match(env.document.querySelector("#operations-alerts").textContent, /3 calls failed/);
+  env.document.querySelector("#live-refresh").click();
+  await flush();
+  assert.equal(notifications.length, 1);
   assert.ok(requests.some((entry) => entry.pathName === "/api/readiness"));
   assert.ok(requests.some((entry) => entry.pathName === "/api/callbacks"));
   assert.ok(requests.some((entry) => entry.pathName === "/api/analytics/summary"));

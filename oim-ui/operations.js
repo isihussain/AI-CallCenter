@@ -12,6 +12,7 @@
   let latestAnalytics = null;
   let requestSequence = 0;
   let lastLiveSignature = null;
+  let lastAlertSignature = null;
   const dateInput = (date) => date.toISOString().slice(0, 10);
 
   async function request(path, options = {}) {
@@ -202,11 +203,18 @@
   }
   async function loadLive() {
     if (!context?.tenantId) return;
+    const tenantId = context.tenantId;
     try {
-      const data = await request("/api/live-calls" + tenantQuery());
+      const data = await request("/api/live-calls" + tenantQuery(tenantId));
+      if (!context || context.tenantId !== tenantId) return;
       const active = $("#active-call-list"),
         failures = $("#failed-call-list");
       const alerts = $("#operations-alerts");
+      const alertSignature = JSON.stringify([context.tenantId, ...(data.alerts || []).map((item) => `${item.code}:${item.count || 0}`).sort()]);
+      if (lastAlertSignature !== null && alertSignature !== lastAlertSignature && (data.alerts || []).length && root.Notification?.permission === "granted") {
+        try { new root.Notification(t("Çağrı merkezi uyarısı"), { body: t("Güncel uyarıları görmek için canlı izleme ekranını açın.") }); } catch (_) { /* Notifications can be unavailable in restricted contexts. */ }
+      }
+      lastAlertSignature = alertSignature;
       if (alerts) {
         alerts.replaceChildren();
         for (const alert of data.alerts || []) {
@@ -649,6 +657,18 @@
     root.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
   });
   $("#live-refresh")?.addEventListener("click", loadLive);
+  $("#enable-alert-notifications")?.addEventListener("click", async () => {
+    if (!root.Notification || typeof root.Notification.requestPermission !== "function") {
+      status("#alert-notification-status", t("Bu tarayıcı bildirimleri desteklemiyor."));
+      return;
+    }
+    try {
+      const permission = await root.Notification.requestPermission();
+      status("#alert-notification-status", t(permission === "granted" ? "Bildirimler açık; canlı izleme sayfasını açık tutun." : "Bildirim izni verilmedi."));
+    } catch (_) {
+      status("#alert-notification-status", t("Bildirim izni alınamadı."));
+    }
+  });
   $("#callbacks-refresh")?.addEventListener("click", loadCallbacks);
   $("#usage-refresh")?.addEventListener("click", loadUsage);
   $("#usage-tenant")?.addEventListener("change", loadUsage);
