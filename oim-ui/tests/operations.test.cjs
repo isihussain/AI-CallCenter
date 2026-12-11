@@ -16,6 +16,11 @@ test("operations panels load tenant-scoped readiness, monitoring, usage, callbac
       "/api/readiness": {
         tenant_id: 2,
         tenant_name: "Demo tenant",
+        diagnostics: {
+          sip: { configured: true, registration: "unverified" },
+          realtime: { configured: true, connection: "unverified" },
+          webhook: { configured: false, last_received_at: null },
+        },
         checks: [
           { key: "sip", ready: true },
           { key: "provider", ready: true },
@@ -97,6 +102,8 @@ test("operations panels load tenant-scoped readiness, monitoring, usage, callbac
   env.run("operations.js");
   await flush();
   await flush();
+  assert.match(env.document.querySelector("#call-diagnostics").textContent, /signing secret is missing/);
+  assert.match(env.document.querySelector("#call-diagnostics").textContent, /registration has not been verified/);
 
   assert.equal(env.document.querySelector("#setup-tenant-name").textContent, "Demo tenant");
   assert.match(env.document.querySelector("#readiness-count").textContent, /2\/4/);

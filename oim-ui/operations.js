@@ -140,6 +140,24 @@
     });
     $("#readiness-progress").style.width =
       `${data.checks?.length ? (readyCount / data.checks.length) * 100 : 0}%`;
+    const diagnostics = $("#call-diagnostics");
+    if (diagnostics && data.diagnostics) {
+      const d = data.diagnostics;
+      diagnostics.replaceChildren();
+      const heading = document.createElement("strong");
+      heading.textContent = t("Çağrı hattı tanılaması");
+      diagnostics.append(heading);
+      for (const message of [
+        d.sip.configured ? "SIP bilgileri kayıtlı; operatör kaydı doğrulanmadı." : "SIP bilgileri eksik; operatör kaydı doğrulanmadı.",
+        d.realtime.configured ? "OpenAI anahtarı kayıtlı; canlı bağlantı doğrulanmadı." : "OpenAI anahtarı eksik.",
+        d.webhook.configured ? "Webhook imza anahtarı yapılandırılmış." : "Webhook imza anahtarı eksik; gelen çağrılar reddedilir.",
+        d.webhook.last_received_at ? `${t("Son webhook")}: ${formatTime(d.webhook.last_received_at)} (${d.webhook.last_status})` : t("Bu müşteri için işlenmiş webhook kaydı yok."),
+      ]) {
+        const row = document.createElement("p");
+        row.textContent = t(message);
+        diagnostics.append(row);
+      }
+    }
   }
   async function loadReadiness(active) {
     if (!context?.tenantId) return;

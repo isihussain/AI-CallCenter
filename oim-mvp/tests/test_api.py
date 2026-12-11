@@ -41,11 +41,11 @@ class ApiTestCase(unittest.TestCase):
         self.external_mock = self.external_calls.start()
         self.addCleanup(self.external_calls.stop)
         with closing(backend.db()) as conn, conn:
-            for tid, name, role in ((1, "Demo Administrator", "admin"), (2, "Natalya Kangotan (Demo)", "customer"), (3, "Example Workshop", "customer")):
+            for tid, name, role in ((1, "Demo Administrator", "admin"), (2, "Example Customer", "customer"), (3, "Example Workshop", "customer")):
                 conn.execute("INSERT INTO tenants(id,name,username,password_hash,role,credits,created_at) VALUES(?,?,?,?,?,100,?)",
                              (tid, name, f"test-{tid}", self.password_hash, role, backend.now()))
                 backend.SESSIONS[f"session-{tid}"] = {"tenant_id":tid, "role":role, "expires":backend.now()+3600}
-            conn.execute("UPDATE tenants SET email='natalya.demo@example.com' WHERE id=2")
+            conn.execute("UPDATE tenants SET email='customer@example.com' WHERE id=2")
             for tid in (2, 3):
                 conn.execute("INSERT INTO calls(tenant_id,call_id,caller,status,started_at,ended_at) VALUES(?,?,?,'ended',100,220)", (tid, f"call-{tid}", f"demo-caller-{tid}"))
                 conn.execute("INSERT INTO appointments(tenant_id,customer_name,phone,service,appointment_at,created_at) VALUES(?,?,?,?,?,?)",
@@ -235,7 +235,7 @@ class TenantIsolationTests(ApiTestCase):
         self.assertEqual(len(self.get("/api/contacts")["items"]), 2)
         self.assertEqual(len(self.get("/api/contacts", 3)["items"]), 1)
 
-    def test_natalya_demo_contact_request_is_session_scoped_and_visible_in_admin_crm(self):
+    def test_demo_contact_request_is_session_scoped_and_visible_in_admin_crm(self):
         payload = {
             "tenant_id":3,
             "name":"Spoofed demo name",
@@ -247,18 +247,18 @@ class TenantIsolationTests(ApiTestCase):
         self.assertEqual(status, 201, created)
         self.assertEqual(created["status"], "new")
 
-        natalya_history = self.get("/api/contact-requests", tenant=2)["items"]
-        self.assertEqual(len(natalya_history), 1)
-        self.assertEqual(natalya_history[0]["message"], payload["message"])
-        self.assertNotIn("name", natalya_history[0])
+        customer_history = self.get("/api/contact-requests", tenant=2)["items"]
+        self.assertEqual(len(customer_history), 1)
+        self.assertEqual(customer_history[0]["message"], payload["message"])
+        self.assertNotIn("name", customer_history[0])
         self.assertEqual(self.get("/api/contact-requests", tenant=3)["items"], [])
         self.assertEqual(self.request("POST", "/api/contact-requests", {"message":"Admin must not file as a customer"}, tenant=1)[0], 403)
 
         admin_items = self.get("/api/admin/contact-requests", tenant=1)["items"]
         self.assertEqual(len(admin_items), 1)
         self.assertEqual(admin_items[0]["tenant_id"], 2)
-        self.assertEqual(admin_items[0]["name"], "Natalya Kangotan (Demo)")
-        self.assertEqual(admin_items[0]["email"], "natalya.demo@example.com")
+        self.assertEqual(admin_items[0]["name"], "Example Customer")
+        self.assertEqual(admin_items[0]["email"], "customer@example.com")
         self.assertEqual(admin_items[0]["contact_phone"], payload["contact_phone"])
         self.assertEqual(admin_items[0]["message"], payload["message"])
         self.assertEqual(self.request("GET", "/api/admin/contact-requests", tenant=2)[0], 403)
@@ -450,6 +450,13 @@ class OperationsFeatureTests(ApiTestCase):
         serialized = json.dumps(admin)
         self.assertNotIn("synthetic-sip-secret", serialized)
         self.assertNotIn("synthetic-provider-secret", serialized)
+        self.assertEqual(customer['diagnostics']['sip']['registration'], 'unverified')
+        self.assertEqual(customer['diagnostics']['realtime']['connection'], 'unverified')
+        self.assertIsNone(customer['diagnostics']['webhook']['last_received_at'])
+        with patch.dict(backend.os.environ, {'OPENAI_WEBHOOK_SECRET':'synthetic-webhook-secret'}):
+            data=self.get('/api/readiness', 2)
+        self.assertTrue(data['diagnostics']['webhook']['configured'])
+        self.assertNotIn('synthetic-webhook-secret', json.dumps(data))
 
     def test_usage_report_has_inclusive_utc_dates_and_separates_estimates(self):
         start = int(backend.datetime(2026, 10, 29, tzinfo=backend.timezone.utc).timestamp())

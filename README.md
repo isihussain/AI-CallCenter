@@ -199,6 +199,7 @@ The smoke check creates its own disposable stack, signs in with synthetic creden
 ## Operations and data protection
 
 - Back up the SQLite database and the `OIM_SECRET` key together using an encrypted, access-controlled backup. Test restoring both as a pair.
+- `scripts/secure_backup.py` creates an encrypted SQLite snapshot and stores the application key inside the encrypted archive. Keep the separate Fernet backup key offline, verify backups, and restore only into a new directory. This snapshot does not include external PBX recordings or other files; the matching application key must be selected by the operator. See [backup and restore](docs/backup-restore.md).
 - Keep `.env`, service environment files, bootstrap credentials, database files, SIP credentials, customer records, audio, transcripts, and logs out of Git and out of public issue attachments.
 - Restrict the data directory and recording access to the service and backup operators. Set a retention period for recordings and transcripts that matches your customer agreements and applicable law.
 - Rotate provider credentials through the provider when they may have been disclosed. Deleting a key from the current source tree does not invalidate an already exposed key or remove it from Git history.

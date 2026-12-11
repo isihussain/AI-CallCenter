@@ -694,7 +694,17 @@ def tenant_readiness(conn, tenant_id):
         {'key':'greeting','ready':bool(settings and settings['greeting'].strip())},
         {'key':'knowledge','ready':docs>0,'published_count':docs},
     ]
-    return {'tenant_id':tenant_id,'tenant_name':tenant['name'],'ready':all(x['ready'] for x in checks),'checks':checks,'pbx_route':'unverified','limitations':['The app cannot verify carrier registration or place an outbound test call. Confirm routing with your PBX operator.']}
+    recent=conn.execute('''SELECT w.status,w.updated_at FROM webhook_receipts w
+        JOIN calls c ON c.call_id=w.call_id AND c.tenant_id=?
+        ORDER BY w.updated_at DESC LIMIT 1''',(tenant_id,)).fetchone()
+    diagnostics={
+        'sip':{'configured':checks[0]['ready'],'registration':'unverified'},
+        'realtime':{'configured':provider_ready,'connection':'unverified'},
+        'webhook':{'configured':bool(os.environ.get('OPENAI_WEBHOOK_SECRET','').strip()),
+                   'last_status':recent['status'] if recent else None,
+                   'last_received_at':recent['updated_at'] if recent else None},
+    }
+    return {'tenant_id':tenant_id,'tenant_name':tenant['name'],'ready':all(x['ready'] for x in checks),'checks':checks,'diagnostics':diagnostics,'pbx_route':'unverified','limitations':['The app cannot verify carrier registration or place an outbound test call. Confirm routing with your PBX operator.']}
 
 def usage_report(conn, session, query):
     tenant_id=selected_tenant(session,query)
