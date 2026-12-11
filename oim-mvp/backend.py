@@ -871,7 +871,10 @@ def purge_expired_transcripts(timestamp=None):
         policies=conn.execute('SELECT tenant_id,transcript_retention_days FROM tenant_retention WHERE transcript_retention_days IS NOT NULL').fetchall()
         for policy in policies:
             cutoff=timestamp-int(policy['transcript_retention_days'])*86400
-            ids=[row['call_id'] for row in conn.execute('SELECT call_id FROM calls WHERE tenant_id=? AND status IN ("ended","failed") AND transcript<>"" AND COALESCE(ended_at,started_at)<?',(policy['tenant_id'],cutoff)).fetchall()]
+            ids=[row['call_id'] for row in conn.execute('''SELECT c.call_id FROM calls c
+                LEFT JOIN call_reviews r ON r.call_id=c.call_id AND r.tenant_id=c.tenant_id
+                WHERE c.tenant_id=? AND c.status IN ("ended","failed") AND COALESCE(c.ended_at,c.started_at)<?
+                AND (c.transcript<>"" OR COALESCE(r.summary,"")<>"" OR COALESCE(r.notes,"")<>"")''',(policy['tenant_id'],cutoff)).fetchall()]
             if ids:
                 conn.executemany('UPDATE calls SET transcript="" WHERE tenant_id=? AND call_id=?',[(policy['tenant_id'],call_id) for call_id in ids])
                 conn.executemany('UPDATE call_reviews SET summary="",notes="" WHERE tenant_id=? AND call_id=?',[(policy['tenant_id'],call_id) for call_id in ids])

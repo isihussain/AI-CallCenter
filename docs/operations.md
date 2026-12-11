@@ -48,4 +48,4 @@ sudo systemctl start ai-call-center-retention.service
 sudo journalctl -u ai-call-center-retention.service --no-pager
 ~~~
 
-The timer runs daily at 03:15 local server time and catches up after downtime. Cleanup is idempotent. It clears transcript content plus the related review summary and notes for ended or failed calls older than the configured number of days. It preserves call metadata, billing, and usage records. It does not remove recordings stored outside this application by Asterisk or another PBX; configure recording retention separately with the PBX operator.
+The timer runs daily at 03:15 local server time and catches up after downtime. Cleanup is idempotent. It clears transcript content and review summaries and notes for ended or failed calls older than the configured number of days. Knowledge-search queries and results are not deleted by this policy and may contain information from calls; manage their retention separately. Call metadata, billing, and usage records are preserved. Recordings stored outside this application by Asterisk or another PBX require a separate retention policy.

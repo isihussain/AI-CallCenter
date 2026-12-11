@@ -2110,6 +2110,7 @@
       "Moving dots show direction. States describe saved configuration, not live packet traffic.",
       "Движущиеся точки показывают направление. Статусы отражают настройки, а не передачу пакетов.",
     ],
+    ["Bilgi arama geçmişi ve harici ses kayıtları bu ayarla silinmez.", "Knowledge search history and external recordings are not deleted by this setting.", "Эта настройка не удаляет историю поиска и внешние аудиозаписи."],
     ["BİTEN ÇAĞRI ORANI", "CALL COMPLETION RATE", "ДОЛЯ ЗАВЕРШЁННЫХ ЗВОНКОВ"],
     ["yalnızca ölçülen çağrılar", "metered calls only", "только учтённые звонки"],
     ["Biten çağrı oranı (%)", "Call completion rate (%)", "Доля завершённых звонков (%)"],
