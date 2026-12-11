@@ -206,6 +206,18 @@
       const data = await request("/api/live-calls" + tenantQuery());
       const active = $("#active-call-list"),
         failures = $("#failed-call-list");
+      const alerts = $("#operations-alerts");
+      if (alerts) {
+        alerts.replaceChildren();
+        for (const alert of data.alerts || []) {
+          const messages = {
+            recent_call_failures: "Son 30 dakikada {0} çağrı başarısız oldu.",
+            callbacks_due: "Takip zamanı gelen {0} geri arama var.",
+            provider_check_failed: "OpenAI bağlantısının son kontrolü başarısız oldu.",
+          };
+          if (messages[alert.code]) alerts.append(lineCard(t("Uyarı"), t(messages[alert.code], {0: alert.count}), "failed"));
+        }
+      }
       active.replaceChildren();
       failures.replaceChildren();
       for (const call of data.active || [])

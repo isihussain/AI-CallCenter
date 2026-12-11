@@ -458,6 +458,15 @@ class OperationsFeatureTests(ApiTestCase):
         self.assertTrue(data['diagnostics']['webhook']['configured'])
         self.assertNotIn('synthetic-webhook-secret', json.dumps(data))
 
+    def test_operational_alerts_use_tenant_scoped_failure_and_callback_counts(self):
+        with closing(backend.db()) as conn, conn:
+            for i in range(3):
+                conn.execute("INSERT INTO calls(tenant_id,call_id,status,started_at) VALUES(2,?,'failed',?)",(f'alert-call-{i}',backend.now()))
+            conn.execute("INSERT INTO callback_requests(tenant_id,call_id,phone,created_at,remind_at) VALUES(2,'call-2','demo-phone',100,?)",(backend.now()-1,))
+        alerts=self.get('/api/live-calls?tenant_id=3',2)['alerts']
+        self.assertEqual({x['code']:x['count'] for x in alerts},{'recent_call_failures':3,'callbacks_due':1})
+        self.assertEqual(self.get('/api/live-calls',3)['alerts'],[])
+
     def test_knowledge_search_history_is_tenant_scoped(self):
         backend.log_knowledge_search(2, 'call-2', 'hours', ['Public demo hours'])
         backend.log_knowledge_search(3, 'call-3', 'price', ['Other customer data'])

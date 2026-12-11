@@ -1006,7 +1006,14 @@ class Handler(BaseHTTPRequestHandler):
             if not tid: return self.send_json({'active':[],'failures':[]})
             active=conn.execute('SELECT call_id,status,started_at FROM calls WHERE tenant_id=? AND status IN ("incoming","active") ORDER BY started_at DESC LIMIT 100',(tid,)).fetchall()
             failures=conn.execute('SELECT call_id,status,started_at,ended_at,failure_code,failure_message FROM calls WHERE tenant_id=? AND status="failed" ORDER BY ended_at DESC LIMIT 20',(tid,)).fetchall()
-            return self.send_json({'active':[dict(x) for x in active],'failures':[dict(x) for x in failures]})
+            recent_failures=conn.execute('SELECT COUNT(*) FROM calls WHERE tenant_id=? AND status="failed" AND started_at>=?',(tid,now()-1800)).fetchone()[0]
+            due_callbacks=conn.execute('SELECT COUNT(*) FROM callback_requests WHERE tenant_id=? AND status="pending" AND remind_at IS NOT NULL AND remind_at<=?',(tid,now())).fetchone()[0]
+            provider=conn.execute('SELECT enabled,check_status FROM provider_settings WHERE provider="openai"').fetchone()
+            alerts=[]
+            if recent_failures>=3: alerts.append({'code':'recent_call_failures','count':recent_failures})
+            if due_callbacks: alerts.append({'code':'callbacks_due','count':due_callbacks})
+            if provider and provider['enabled'] and provider['check_status']=='error': alerts.append({'code':'provider_check_failed'})
+            return self.send_json({'active':[dict(x) for x in active],'failures':[dict(x) for x in failures],'alerts':alerts})
         if path == '/api/usage-report':
             try: return self.send_json(usage_report(conn,s,query))
             except (ValueError,OverflowError,OSError) as error: return self.send_json({'error':str(error)},400)
