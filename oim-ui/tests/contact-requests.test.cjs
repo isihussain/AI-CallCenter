@@ -90,8 +90,8 @@ test("profile request submits only the optional callback number and message", as
   env.context.applyUser({
     id: 2,
     role: "customer",
-    name: "Natalya Kangotan (Demo)",
-    email: "natalya.demo@example.com",
+    name: "Example Customer (Demo)",
+    email: "demo.customer@example.com",
   });
 
   env.document.querySelector(".profile-chip").click();
@@ -128,8 +128,8 @@ test("customer history loads after sign-in and the admin queue refreshes when op
   const demoRequest = {
     id: 9,
     tenant_id: 2,
-    name: "Natalya Kangotan (Demo)",
-    email: "natalya.demo@example.com",
+    name: "Example Customer (Demo)",
+    email: "demo.customer@example.com",
     contact_phone: "+1 202-555-0101",
     message: "[DEMO] Persisted contact request",
     status: "new",
@@ -145,8 +145,8 @@ test("customer history loads after sign-in and the admin queue refreshes when op
           user: {
             id: 2,
             role: "customer",
-            name: "Natalya Kangotan (Demo)",
-            email: "natalya.demo@example.com",
+            name: "Example Customer (Demo)",
+            email: "demo.customer@example.com",
           },
         }),
       };
@@ -209,6 +209,6 @@ test("customer history loads after sign-in and the admin queue refreshes when op
   assert.ok(adminReads.includes("/api/admin/contact-requests"));
   assert.match(
     admin.document.querySelector("#admin-contact-requests-body").textContent,
-    /Natalya Kangotan \(Demo\).*\[DEMO\] Persisted contact request/s,
+    /Example Customer \(Demo\).*\[DEMO\] Persisted contact request/s,
   );
 });

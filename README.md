@@ -20,6 +20,8 @@ OpenAI has announced that `gpt-realtime` shuts down on January 20, 2027. Set a s
 - **Optional integrations:** customer-specific Telegram call-recording delivery with explicit tenant-prefixed filenames, Google Calendar OAuth, configurable provider keys, and SMTP settings.
 - **Web dashboard:** responsive customer and administrator views, a mobile section selector, and persistent Turkish, English, and Russian interface preferences.
 - **Container installation:** a same-origin HTTPS frontend and an unprivileged API, with persistent database and encryption-key storage.
+- **Operations:** setup readiness, live call monitoring, a human callback queue with assignees and follow-up times, call reviews, and usage and analytics reports.
+- **Knowledge history:** view recent tenant-scoped retrieval queries and results. These records may contain caller information and need a separate retention policy.
 - **Automated checks:** Python API and tenant-isolation tests, dashboard tests, a disposable HTTPS Compose smoke check, CodeQL analysis, and Dependabot updates.
 
 The telephone path depends on your SIP provider and PBX. This repository does not include production SIP credentials, carrier configuration, server logs, customer exports, or a ready-made root-level PBX provisioning program.
@@ -169,6 +171,16 @@ Administrators have a **System flow** dashboard with aggregate call counters, se
 The dashboard includes a tenant-scoped setup readiness panel, a greeting preview, active and failed call monitoring, a callback queue, editable call reviews, and usage reports. The greeting preview uses the saved text and optional browser speech; it does not place a telephone test call or verify an operator PBX route. Human follow-up is recorded as a callback request, not a live transfer. Quality indicators use a documented deterministic rubric and show which signals were available.
 
 Customers can configure transcript retention from their dashboard. Configure the daily cleanup timer before relying on a retention policy: see [operations and retention setup](docs/operations.md) and the example [systemd service](deploy/ai-call-center-retention.service.example) and [timer](deploy/ai-call-center-retention.timer.example). Cleanup removes expired transcripts and call-review summaries/notes while preserving billing and call metadata. Recordings stored by an external PBX need a separate retention policy.
+
+## Operations and limits
+
+Open **Live monitoring** to see active calls, recent failures, and alerts for repeated failures, a failed saved provider check, or callbacks due. Optional browser notifications require permission and work only while that page is open. They cannot detect calls that never reach the application or verify SIP registration.
+
+Use **Callbacks** to assign a follow-up, add a note, and set a due time. Completing a callback marks the request in the queue. It does not place a call or transfer a live one.
+
+The analytics completion rate is the number of ended calls divided by ended plus failed calls. It does not measure whether the caller's issue was resolved. Unavailable duration and cost estimates are shown as unavailable; estimated cost covers metered calls only. See the [analytics API](docs/analytics-api.md) and [operations guide](docs/operations.md).
+
+A Git source backup does not include the running database, encryption keys, environment files, SIP configuration, or recordings. Back up those items separately in private storage. The [backup and restore guide](docs/backup-restore.md) explains the encrypted SQLite snapshot and its limits.
 
 ## Tests
 
