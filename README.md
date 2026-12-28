@@ -1,5 +1,11 @@
 # AI Call Center SaaS
 
+## Source backup
+
+The [December 11, 2026 source snapshot](https://github.com/isihussain/AI-CallCenter/tree/backup/source-2026-12-11) contains the latest reviewed development source and its updated setup and operations documentation. The snapshot is separate from this default branch. Its match to the running VPS has not been verified.
+
+The snapshot excludes production credentials, database contents, recordings, and server configuration. Back up those items separately in private storage.
+
 [![Tests](https://github.com/isihussain/AI-CallCenter/actions/workflows/tests.yml/badge.svg)](https://github.com/isihussain/AI-CallCenter/actions/workflows/tests.yml)
 
 An open-source starting point for a multi-tenant AI telephone assistant. It combines a lightweight Python API, a static customer and administrator dashboard, SQLite storage, OpenAI Realtime voice sessions, optional Google Calendar and Telegram integrations, and an external SIP/PBX connection.
